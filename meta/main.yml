@@ -1,25 +1,20 @@
 ---
 galaxy_info:
+  role_name: iptables
+  namespace: michaelrigart
   author: Michaël Rigart
-  description: An ansible role for installing and configuring iptables. This role uses ufw on Debian based machines and uses a iptables script for RedHat based machines.
+  description: An Ansible role for installing and configuring ufw on Debian and Ubuntu.
   company: Netronix.be
   license: GPLv3
-  min_ansible_version: 2.2
+  min_ansible_version: "2.21"
   platforms:
     - name: Ubuntu
       versions:
-        - all
+        - noble
     - name: Debian
       versions:
-        - all
-    - name: EL
-      versions:
-        - all
-    - name: Fedora
-      versions:
-        - all
-  categories:
+        - trixie
+  galaxy_tags:
     - system
     - networking
 dependencies: []
-

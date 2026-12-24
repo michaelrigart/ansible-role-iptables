@@ -1,0 +1,57 @@
+---
+- name: Test what the role refuses
+  hosts: all
+  become: true
+  tasks:
+    - name: Try each input
+      ansible.builtin.include_tasks: refused.yml
+      loop:
+        - input: an unsupported system
+          os_family: RedHat
+        - input: an empty string instead of services
+          services: ''
+        - input: an empty string instead of rules
+          ports: ''
+        - input: services from an undefined variable
+          undefined: services
+        - input: rules from an undefined variable
+          undefined: ports
+        - input: an empty service
+          services: ['']
+        - input: a null service
+          services: [null]
+        - input: a null rule
+          ports: [null]
+        - input: a rule with neither a port nor a service
+          ports: [{proto: tcp}]
+        - input: a rule with both a port and a service
+          ports: [{port: 22, name: OpenSSH}]
+        - input: a rule with an empty port
+          ports: [{port: '', proto: tcp}]
+        - input: a rule with an empty list as its source address
+          ports: [{port: 5432, proto: tcp, from_ip: []}]
+        - input: a rule with an empty source address
+          ports: [{port: 5432, proto: tcp, from_ip: ''}]
+        - input: a rule with a null destination address
+          ports: [{port: 5432, proto: tcp, to_ip: null}]
+        - input: a service without a profile
+          services: [Missing]
+          after_installation: true
+        - input: a rule whose service has no profile
+          ports: [{name: Missing}]
+          after_installation: true
+        - input: a policy that ufw cannot set
+          path: '{{ playbook_dir }}/broken-policy:'
+          after_installation: true
+      loop_control:
+        loop_var: refusal
+        label: '{{ refusal.input }}'
+
+    - name: Read the rules
+      ansible.builtin.command: ufw show added
+      register: added
+      changed_when: false
+
+    - name: Check that no rule was added
+      ansible.builtin.assert:
+        that: added.stdout_lines[1:] == ['(None)']

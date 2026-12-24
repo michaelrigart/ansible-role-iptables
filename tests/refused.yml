@@ -1,0 +1,51 @@
+---
+- name: Run the role and expect a refusal
+  environment:
+    PATH: "{{ refusal.path | default('') }}{{ lookup('env', 'PATH') }}"
+  block:
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: '{{ playbook_dir | dirname }}'
+      vars:
+        ansible_facts:
+          os_family: '{{ refusal.os_family | default("Debian") }}'
+        firewall_allowed_services: "{{ missing if refusal.undefined | default('') == 'services' else refusal.services | default([]) }}"
+        firewall_allowed_ports: "{{ missing if refusal.undefined | default('') == 'ports' else refusal.ports | default([]) }}"
+
+    - name: Fail because the role accepted it
+      ansible.builtin.fail:
+        msg: The role accepted {{ refusal.input }}.
+  rescue:
+    - name: Check that the undefined variable stopped the role
+      ansible.builtin.assert:
+        that: '"''missing'' is undefined" in ansible_failed_result.msg'
+      when: refusal.undefined is defined
+
+    - name: Check that an assertion refused wrong input and ufw refused the rest
+      ansible.builtin.assert:
+        that:
+          - failures | length > 0
+          - failures | rejectattr(refusal.after_installation | default(false) | ternary('commands', 'assertion'), 'defined') | length == 0
+      vars:
+        failures: '{{ ansible_failed_result.results | default([ansible_failed_result]) | selectattr("failed", "defined") | selectattr("failed") }}'
+      when: refusal.undefined is not defined
+
+- name: Look for ufw
+  ansible.builtin.stat:
+    path: /usr/sbin/ufw
+  register: ufw
+
+- name: Check that wrong input was refused before the installation
+  ansible.builtin.assert:
+    that: ufw.stat.exists == refusal.after_installation | default(false)
+
+- name: Read the firewall status
+  ansible.builtin.command: ufw status
+  register: status
+  changed_when: false
+  when: ufw.stat.exists
+
+- name: Check that the firewall is off
+  ansible.builtin.assert:
+    that: "'Status: inactive' in status.stdout_lines"
+  when: ufw.stat.exists

@@ -1,7 +1,71 @@
 ---
+- name: Check that the system is supported
+  ansible.builtin.assert:
+    that: ansible_facts['os_family'] == 'Debian'
+    fail_msg: This role supports Debian and Ubuntu only.
 
-- include: 'debian.yml'
-  when: ansible_os_family == 'Debian'
+- name: Read the services and the rules once
+  ansible.builtin.set_fact:
+    __iptables_input:
+      services: "{{ lookup('ansible.builtin.vars', 'firewall_allowed_services', default=[]) }}"
+      rules: "{{ lookup('ansible.builtin.vars', 'firewall_allowed_ports', default=[]) }}"
 
-- include: 'redhat.yml'
-  when: ansible_os_family == 'RedHat'
+- name: Check that every service has a name
+  ansible.builtin.assert:
+    that: item is truthy
+    fail_msg: An item in firewall_allowed_services is empty.
+  with_items: '{{ __iptables_input.services }}'
+
+- name: Check that no rule has an empty value
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.values() | select('in', ['', none, [], {}]) | length == 0
+    fail_msg: An item in firewall_allowed_ports is not a rule or has an empty value. Leave an unused key out instead.
+  with_items: '{{ __iptables_input.rules }}'
+
+- name: Check that every rule has either a port or a service
+  ansible.builtin.assert:
+    that: (item.port is defined or item.to_port is defined) != (item.name is defined)
+    fail_msg: Every item in firewall_allowed_ports needs either a port or a name, not both.
+  with_items: '{{ __iptables_input.rules }}'
+
+- name: Ensure ufw is installed
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Allow services before enabling firewall
+  community.general.ufw:
+    rule: allow
+    name: '{{ item }}'
+  with_items: '{{ __iptables_input.services }}'
+
+- name: Set rules before enabling firewall
+  community.general.ufw:
+    rule: '{{ item.rule | default("allow") }}'
+    proto: '{{ item.proto | default(omit) }}'
+    delete: '{{ item.delete | default(omit) }}'
+    direction: '{{ item.direction | default(omit) }}'
+    from_ip: '{{ item.from_ip | default(omit) }}'
+    from_port: '{{ item.from_port | default(omit) }}'
+    insert: '{{ item.insert | default(omit) }}'
+    log: '{{ item.log | default(omit) }}'
+    logging: '{{ item.logging | default(omit) }}'
+    name: '{{ item.name | default(omit) }}'
+    policy: '{{ item.policy | default(omit) }}'
+    route: '{{ item.route | default(omit) }}'
+    state: '{{ item.state | default(omit) }}'
+    to_ip: '{{ item.to_ip | default(omit) }}'
+    to_port: '{{ item.port | default(item.to_port) | default(omit) }}'
+  with_items: '{{ __iptables_input.rules }}'
+
+- name: Block everything else
+  community.general.ufw:
+    policy: deny
+
+- name: Enable ufw
+  community.general.ufw:
+    state: enabled

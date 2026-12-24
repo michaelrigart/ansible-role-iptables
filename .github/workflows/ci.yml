@@ -1,0 +1,66 @@
+---
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install Ansible
+        run: pip install ansible==14.2.0 ansible-lint==26.11.1
+      - name: Check the syntax
+        run: |
+          ansible-playbook -i tests/inventory --syntax-check tests/refusals.yml tests/test.yml 2>&1 | tee /tmp/syntax.log
+          ! grep -F '[DEPRECATION WARNING]' /tmp/syntax.log
+      - name: Lint
+        run: ansible-lint --strict
+
+  role:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - ubuntu:24.04
+          - debian:13
+    container:
+      image: ${{ matrix.image }}
+      options: --cap-add NET_ADMIN
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Ansible
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-venv
+          python3 -m venv /opt/ansible
+          /opt/ansible/bin/pip install ansible==14.2.0
+          echo /opt/ansible/bin >> "$GITHUB_PATH"
+      - name: Refuse bad input
+        run: |
+          ansible-playbook -i tests/inventory -c local tests/refusals.yml 2>&1 | tee /tmp/refusals.log
+          ! grep -F '[DEPRECATION WARNING]' /tmp/refusals.log
+      - name: Apply the role
+        run: |
+          ansible-playbook -i tests/inventory -c local tests/test.yml 2>&1 | tee /tmp/first.log
+          ! grep -F '[DEPRECATION WARNING]' /tmp/first.log
+      - name: Apply it again without changes
+        run: |
+          ansible-playbook -i tests/inventory -c local tests/test.yml 2>&1 | tee /tmp/second.log
+          grep -E 'changed=0 .*failed=0' /tmp/second.log
+          ! grep -F '[DEPRECATION WARNING]' /tmp/second.log

@@ -1,3 +1,87 @@
-- hosts: all
+---
+- name: Test the role
+  hosts: all
+  become: true
+  vars:
+    firewall_allowed_services:
+      - "{{ lookup('ansible.builtin.pipe', 'mkdir /tmp/service-was-read && echo OpenSSH') }}"
+    firewall_allowed_ports:
+      - - port: 80
+          proto: tcp
+          delete: false
+        - port: 53
+          logging: medium
+      - to_port: 8080
+        proto: tcp
+        to_ip: 10.1.2.3
+        from_ip: 10.0.0.0/8
+        from_port: 4000
+        log: true
+      - port: 25
+        proto: tcp
+        rule: deny
+        direction: out
+      - name: OpenSSH
+        from_ip: 10.0.0.0/8
+        rule: limit
+      - port: '8000:8010'
+        proto: udp
+        insert: 1
+      - port: 9000
+        proto: tcp
+        route: true
+      - port: 5432
+        proto: tcp
+        from_ip: "{{ lookup('ansible.builtin.pipe', 'mkdir /tmp/address-was-read && echo 10.0.0.5') }}"
+      - port: 8443
+        proto: tcp
+        delete: true
+  pre_tasks:
+    - name: Install ufw and the OpenSSH service profile
+      ansible.builtin.apt:
+        name:
+          - openssh-server
+          - ufw
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Let the role read the service and one address a single time
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: absent
+      loop:
+        - /tmp/service-was-read
+        - /tmp/address-was-read
+      changed_when: false
+
+    - name: Read the firewall status
+      ansible.builtin.command: ufw status
+      register: before
+      changed_when: false
+
+    - name: Accept incoming traffic by default until the role runs
+      ansible.builtin.command: ufw default allow incoming
+      changed_when: true
+      when: "'Status: inactive' in before.stdout_lines"
   roles:
-    - { role: ../../ansible-role-iptables, become: true }
+    - role: '{{ playbook_dir | dirname }}'
+  post_tasks:
+    - name: Check the result
+      ansible.builtin.include_tasks: expected.yml
+
+- name: Test the role without variables
+  hosts: all
+  become: true
+  pre_tasks:
+    - name: Turn the firewall off and accept incoming traffic until the role runs again
+      ansible.builtin.command: '{{ item }}'
+      loop:
+        - ufw disable
+        - ufw default allow incoming
+      changed_when: true
+      when: "'Status: inactive' in before.stdout_lines"
+  roles:
+    - role: '{{ playbook_dir | dirname }}'
+  post_tasks:
+    - name: Check that the firewall is back on with the same rules
+      ansible.builtin.include_tasks: expected.yml
