@@ -66,6 +66,9 @@ Existing playbooks for Debian and Ubuntu keep working. One that still sets
   opens every port to anyone who sends from the named port.
 - Both lists are read with `with_items`, which also accepts a list inside the list, a single rule or
   a single service. `loop` does not, and `flatten` turns an empty string into an empty list.
+- Both lists are read through `default([])`, which also hides an undefined variable inside them: a
+  list that adds `host_ports` to an SSH rule counts as empty when `host_ports` is missing, and the
+  firewall goes on without the SSH rule.
 - The RedHat code never installs the package that provides the `iptables` service, ignores every
   rule key except `port` and `proto` (a `deny` or a source-limited rule becomes "allow everyone"),
   and leaves IPv6 unfiltered.
@@ -92,7 +95,8 @@ everything. The one exception exists today and stays: a rule may carry the modul
 and `state: enabled` or `state: reset` acts at that item. The README advises against it. Both lists
 are still read with `with_items`, so every form that works today still works, and an empty string
 or null in place of a list is refused instead of counting as "no rules". An empty list still means
-no rules. Both variables stay optional and default to an empty list inside the tasks.
+no rules. Both variables stay optional. Their default, an empty list, moves from the tasks to
+`defaults/main.yml`, so a variable that refers to something undefined stops the role.
 
 **Rule keys.** All keys the role passes today are still passed. Changes:
 
@@ -111,18 +115,20 @@ repository's own name in a git checkout.
 **Tests.** Both plays find the role through their own location, so they work in any checkout.
 
 - `tests/refusals.yml` runs the role with each of these: an unsupported system; an empty string
-  instead of either list; an empty and a null service; a null rule; a rule with neither a port nor
-  a service, and one with both; a rule with an empty port, one with an empty list and one with an
-  empty string as `from_ip`, and one with a null `to_ip`; a service without a profile; a rule whose
-  `name` has no profile; and a `ufw` that cannot set the policy (`tests/broken-policy/ufw`). All
-  but the last three must be refused by an assertion while `ufw` is not installed yet; the last
-  three by the `ufw` module. After each one the firewall must be off, and at the end it must hold
-  no rules. The last three fail in steps 6, 7 and 8, so this also fails if the role enables the
-  firewall before any of them is done.
-- `tests/test.yml` installs `openssh-server` for the `OpenSSH` profile and applies the role with one
-  rule of each kind, one of them in a list inside the list and one with `delete: false`. It compares
-  `ufw show added` and the default policy with the expected text (`tests/expected.yml`), applies the
-  role again without variables, and compares once more.
+  instead of either list; either list from an undefined variable; an empty and a null service; a
+  null rule; a rule with neither a port nor a service, and one with both; a rule with an empty
+  port, one with an empty list and one with an empty string as `from_ip`, and one with a null
+  `to_ip`; a service without a profile; a rule whose `name` has no profile; and a `ufw` that cannot
+  set the policy (`tests/broken-policy/ufw`). All but the last three must be refused by an
+  assertion, or by the error about the undefined variable, while `ufw` is not installed yet; the
+  last three by the `ufw` module. After each one the firewall must be off, and at the end it must
+  hold no rules. The last three fail in steps 6, 7 and 8, so this also fails if the role enables
+  the firewall before any of them is done.
+- `tests/test.yml` installs `openssh-server` for the `OpenSSH` profile and applies the role with
+  one rule of each kind, one of them in a list inside the list and one with `delete: false`. It
+  compares `ufw show added` and the default policy with the expected text (`tests/expected.yml`),
+  applies the role again without variables, and compares once more. On the first run it turns the
+  firewall off in between, so the role without variables has to turn it on again.
 
 **CI.** `.github/workflows/ci.yml` runs on pull requests and on pushes to `master`, with read-only
 permissions:
@@ -145,6 +151,7 @@ rule keys, the SSH warning, and a list of the behaviour changes below.
 | `firewall_allowed_services` takes effect again | The README promises it; without it you are locked out |
 | `name`, `logging` and rules without `proto` work | They always failed |
 | An empty service, a rule with an empty value, or a rule with neither or both of a port and a service, stops the role before any change | The rule would be wider than written, or ignore the port |
+| A variable that refers to something undefined stops the role | It counted as an empty list, which turned the firewall on without its rules |
 | Needs ansible-core 2.21 and `community.general` | The only version tested; the `ufw` module moved |
 
 A playbook that still sets `firewall_allowed_services` will now open those services, as the README
@@ -192,3 +199,11 @@ says. A service whose profile is not on the host stops the role before the firew
    firewall that was off now stays off when the policy fails. To reverse: move `policy: deny` back
    into the task `Enable ufw` and remove `Block everything else` and the test case with
    `tests/broken-policy/ufw`.
+3. **Stop on an undefined variable instead of reading it as an empty list.** The final review
+   showed that a list built with an undefined variable, or a typo in its name, silently leaves out
+   every rule and still enables the firewall, today as well as in the design you signed. That locks
+   you out of a new server. Options: leave it as today; move the defaults to `defaults/main.yml`.
+   Taken: the second, because Ansible then reports the undefined variable itself, before any
+   change. Cost: a playbook that relies on an undefined variable now fails; it can use
+   `default([])` on that variable. To reverse: delete `defaults/main.yml`, put `| default([])` back
+   in the five `with_items` lines, and remove the two test cases with `undefined`.
