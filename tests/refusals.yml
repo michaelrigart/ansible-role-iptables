@@ -36,6 +36,9 @@
         - input: a rule whose service has no profile
           ports: [{name: Missing}]
           after_installation: true
+        - input: a policy that ufw cannot set
+          path: '{{ playbook_dir }}/broken-policy:'
+          after_installation: true
       loop_control:
         loop_var: refusal
         label: '{{ refusal.input }}'

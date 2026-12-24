@@ -1,5 +1,7 @@
 ---
 - name: Run the role and expect a refusal
+  environment:
+    PATH: "{{ refusal.path | default('') }}{{ lookup('env', 'PATH') }}"
   block:
     - name: Run the role
       ansible.builtin.include_role:
@@ -14,7 +16,7 @@
       ansible.builtin.fail:
         msg: The role accepted {{ refusal.input }}.
   rescue:
-    - name: Check that an assertion refused wrong input and ufw refused a missing profile
+    - name: Check that an assertion refused wrong input and ufw refused the rest
       ansible.builtin.assert:
         that:
           - failures | length > 0
