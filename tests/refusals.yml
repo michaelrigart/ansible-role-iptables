@@ -12,6 +12,10 @@
           services: ''
         - input: an empty string instead of rules
           ports: ''
+        - input: services from an undefined variable
+          undefined: services
+        - input: rules from an undefined variable
+          undefined: ports
         - input: an empty service
           services: ['']
         - input: a null service

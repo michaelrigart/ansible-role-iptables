@@ -9,13 +9,18 @@
       vars:
         ansible_facts:
           os_family: '{{ refusal.os_family | default("Debian") }}'
-        firewall_allowed_services: '{{ refusal.services | default([]) }}'
-        firewall_allowed_ports: '{{ refusal.ports | default([]) }}'
+        firewall_allowed_services: "{{ missing if refusal.undefined | default('') == 'services' else refusal.services | default([]) }}"
+        firewall_allowed_ports: "{{ missing if refusal.undefined | default('') == 'ports' else refusal.ports | default([]) }}"
 
     - name: Fail because the role accepted it
       ansible.builtin.fail:
         msg: The role accepted {{ refusal.input }}.
   rescue:
+    - name: Check that the undefined variable stopped the role
+      ansible.builtin.assert:
+        that: '"''missing'' is undefined" in ansible_failed_result.msg'
+      when: refusal.undefined is defined
+
     - name: Check that an assertion refused wrong input and ufw refused the rest
       ansible.builtin.assert:
         that:
@@ -23,6 +28,7 @@
           - failures | rejectattr(refusal.after_installation | default(false) | ternary('commands', 'assertion'), 'defined') | length == 0
       vars:
         failures: '{{ ansible_failed_result.results | default([ansible_failed_result]) | selectattr("failed", "defined") | selectattr("failed") }}'
+      when: refusal.undefined is not defined
 
 - name: Look for ufw
   ansible.builtin.stat:

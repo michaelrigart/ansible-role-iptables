@@ -57,7 +57,7 @@ as they are: `delete`, `direction`, `from_ip`, `from_port`, `insert`, `log`, `lo
 `route`, `state` and `to_ip`. Avoid `state`, which acts before the remaining rules are in place, and
 `policy`, which the role sets back to deny at the end.
 
-The role ignores any other key.
+The role ignores any other key, including the module's aliases such as `src`.
 
 The first rule that matches wins. Services come first, then the rules in the order of the list.
 `insert: 1` puts a new rule before the ones that are already there, and fails when there are none. It
@@ -107,6 +107,8 @@ Compared with the versions for Ansible 2.2:
 - An empty service, a rule with an empty value, or a rule with neither or both of a port and a
   service, stops the role before it changes anything. An empty `from_ip` used to open the port to
   everyone.
+- A variable that refers to something undefined stops the role. It used to count as an empty list,
+  which turned the firewall on without its rules.
 - The role needs ansible-core 2.21 and the `community.general` collection.
 
 License

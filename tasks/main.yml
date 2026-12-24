@@ -8,7 +8,7 @@
   ansible.builtin.assert:
     that: item is truthy
     fail_msg: An item in firewall_allowed_services is empty.
-  with_items: '{{ firewall_allowed_services | default([]) }}'
+  with_items: "{{ lookup('ansible.builtin.vars', 'firewall_allowed_services', default=[]) }}"
 
 - name: Check that no rule has an empty value
   ansible.builtin.assert:
@@ -16,13 +16,13 @@
       - item is mapping
       - item.values() | select('in', ['', none, [], {}]) | length == 0
     fail_msg: An item in firewall_allowed_ports is not a rule or has an empty value. Leave an unused key out instead.
-  with_items: '{{ firewall_allowed_ports | default([]) }}'
+  with_items: "{{ lookup('ansible.builtin.vars', 'firewall_allowed_ports', default=[]) }}"
 
 - name: Check that every rule has either a port or a service
   ansible.builtin.assert:
     that: (item.port is defined or item.to_port is defined) != (item.name is defined)
     fail_msg: Every item in firewall_allowed_ports needs either a port or a name, not both.
-  with_items: '{{ firewall_allowed_ports | default([]) }}'
+  with_items: "{{ lookup('ansible.builtin.vars', 'firewall_allowed_ports', default=[]) }}"
 
 - name: Ensure ufw is installed
   ansible.builtin.apt:
@@ -35,7 +35,7 @@
   community.general.ufw:
     rule: allow
     name: '{{ item }}'
-  with_items: '{{ firewall_allowed_services | default([]) }}'
+  with_items: "{{ lookup('ansible.builtin.vars', 'firewall_allowed_services', default=[]) }}"
 
 - name: Set rules before enabling firewall
   community.general.ufw:
@@ -54,7 +54,7 @@
     state: '{{ item.state | default(omit) }}'
     to_ip: '{{ item.to_ip | default(omit) }}'
     to_port: '{{ item.port | default(item.to_port) | default(omit) }}'
-  with_items: '{{ firewall_allowed_ports | default([]) }}'
+  with_items: "{{ lookup('ansible.builtin.vars', 'firewall_allowed_ports', default=[]) }}"
 
 - name: Block everything else
   community.general.ufw:
