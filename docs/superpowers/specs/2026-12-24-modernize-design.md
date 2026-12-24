@@ -1,0 +1,159 @@
+# Modernize the iptables role for ansible-core 2.21
+
+**Status:** In progress
+**Sign-off:** Michael, 2026-12-24: "I follow your recommendations"
+**Size:** about 200 lines of non-test code, added plus deleted: `tasks/` (about 90), the workflow
+(about 60), `meta/` (about 20), and the removed RedHat template and handler (about 25). One
+increment. The estimate comes from a prototype that ran on both systems.
+
+## Summary
+
+The role works again on Ubuntu 24.04 and Debian 13 with ansible 14.2 / ansible-core 2.21, lints
+cleanly, and is tested by GitHub Actions on every PR.
+
+- RedHat and Fedora support is removed; other systems get a clear error before anything changes.
+- `firewall_allowed_services` works again, and a rule may use `name` or leave out `proto`.
+- A rule must name either a port or a service, and an empty one is refused, so a mistake cannot open
+  every port.
+- CI also runs the role twice in containers of both systems and checks the resulting rules.
+
+Existing playbooks for Debian and Ubuntu keep working. One that still sets
+`firewall_allowed_services` will now open those services.
+
+## Mandate
+
+- **Goal.** Bring the role up to date with current Ansible, correct on Ubuntu 24.04 and Debian 13.
+- **Done when.**
+  1. On clean Ubuntu 24.04 and Debian 13 containers, the inputs under Tests are refused with the
+     firewall still off; then `tests/test.yml` applies the role, finds exactly the expected `ufw`
+     rules, and a second run reports `changed=0`.
+  2. `ansible-playbook --syntax-check` and `ansible-lint --strict` pass, and no Ansible output
+     contains `[DEPRECATION WARNING]`.
+  3. A GitHub Actions workflow runs 1 and 2 on every PR and is green on this one.
+  4. The README describes what the role does and names every change in behaviour.
+- **May touch.** This repository only, on `feat/modernize`. Not `master`, Ansible Galaxy or the
+  repository's settings.
+- **Increments.** One.
+- **Dependencies.**
+  - The role: the `community.general` collection, already part of the `ansible` package; it holds the
+    `ufw` module (https://galaxy.ansible.com/ui/repo/published/community/general/).
+  - CI only: `ansible` 14.2.0 (https://pypi.org/project/ansible/), `ansible-lint` 26.11.1
+    (https://pypi.org/project/ansible-lint/), `actions/checkout` v7.0.1 and `actions/setup-python`
+    v7.1.0 (https://github.com/actions), pinned by commit, and the Docker Hub images `ubuntu:24.04`
+    and `debian:13`. A later patch release of the same package is allowed if a pinned one fails.
+- **Pre-authorised actions.** None.
+- **Decisions I expect to make without you.**
+  1. `ufw` does not start in GitHub's containers: give the test container more privileges, or start
+     it from the runner. Both systems stay tested.
+  2. GitHub Actions is switched off for this repository: park the settings step for you, and open
+     the PR with the same checks run locally.
+  3. A new lint or review finding inside this design: fix it here. One that needs a new feature:
+     leave it out and name it in the PR.
+
+## Current state
+
+- `tasks/main.yml` uses `include`, which ansible-core has removed, so nothing parses.
+- `apt` no longer accepts `state: installed`, so the first Debian task fails too.
+- With those two repaired and the `ufw` module's new name, port rules work on both systems and are
+  idempotent.
+- `firewall_allowed_services` is in the README, but its task was removed in 2015. Following that
+  example enables the firewall without an SSH rule and locks the user out.
+- `port` and `proto` are required in every rule. The `ufw` module refuses `name` or `logging`
+  together with `proto`, so rules with either always fail.
+- The `ufw` module leaves out an empty port or name, so `ufw allow` then opens every port. Tried on
+  Debian 13 with an empty service name.
+- The RedHat code never installs the package that provides the `iptables` service, ignores every
+  rule key except `port` and `proto` (a `deny` or a source-limited rule becomes "allow everyone"),
+  and leaves IPv6 unfiltered.
+
+## Design
+
+**Tasks.** `tasks/main.yml` holds everything, in this order:
+
+1. Stop unless `ansible_facts['os_family']` is `Debian`.
+2. Stop if an item in `firewall_allowed_services` is empty or null.
+3. Stop unless every item in `firewall_allowed_ports` has either a port (`port` or `to_port`) or a
+   service (`name`), not both; an empty or null value counts as missing. When both are given, `ufw`
+   silently ignores the port.
+4. Install `ufw` (`state: present`).
+5. Allow each service in `firewall_allowed_services`.
+6. Apply each rule in `firewall_allowed_ports`.
+7. Enable `ufw` with a default deny for incoming traffic.
+
+Steps 1 to 3 run before any change, and rules come before the firewall is enabled, so a failure in
+steps 1 to 6 does not enable a firewall that lacks its rules. The one exception exists today and
+stays: a rule may carry the module's `state` key, and `state: enabled` or `state: reset` acts at
+that item. The README advises against it. Both variables stay optional and default to an empty list
+inside the tasks.
+
+**Rule keys.** All keys the role passes today are still passed. Changes:
+
+- `port` and `proto` become optional. Without `proto`, `ufw` applies the rule to TCP and UDP.
+- `port` and `to_port` are one module option. The role passes it once, `port` first, which is what
+  wins today; passing both raises a warning.
+
+**Removed files.** `tasks/debian.yml` (merged into `main.yml`), `tasks/redhat.yml`,
+`templates/iptables.j2` and `handlers/main.yml` (used only by the RedHat code).
+
+**Metadata.** Platforms Ubuntu `noble` and Debian `trixie`, `galaxy_tags` instead of `categories`,
+`min_ansible_version: "2.21"`, the only version tested.
+
+**Tests.** Both plays find the role through their own location, so they work in any checkout.
+
+- `tests/refusals.yml` runs the role with each of these and checks that it is refused by the
+  expected task: an empty service, a service without a profile, a rule with neither a port nor a
+  service, a rule with both, a rule with an empty port, a rule whose `name` has no profile, and an
+  unsupported system. After each one the firewall must be off, and at the end it must hold no rules.
+  The two missing profiles fail in steps 5 and 6, so this also fails if the role enables the
+  firewall before either step is done.
+- `tests/test.yml` installs `openssh-server` for the `OpenSSH` profile, applies the role with one
+  rule of each kind, and compares `ufw show added` and the default policy with the expected text.
+
+**CI.** `.github/workflows/ci.yml` runs on pull requests and on pushes to `master`, with read-only
+permissions:
+
+- `lint`: syntax check and `ansible-lint --strict`.
+- `role`, once per system: a job container with `NET_ADMIN`, in which Ansible runs
+  `tests/refusals.yml` once and `tests/test.yml` twice; the last run must report `changed=0`.
+
+Each step that runs a playbook fails on `[DEPRECATION WARNING]`. Ansible's Python dependencies print
+a deprecation notice of their own under some versions; it is not about the role and does not count.
+
+**README.** Supported systems, the required collection, both variables with the working examples, the
+rule keys, the SSH warning, and a list of the behaviour changes below.
+
+## Behaviour changes
+
+| Change | Why |
+|---|---|
+| RedHat and Fedora are no longer supported; the role stops with an error | The code cannot work on current releases and is unsafe where it does |
+| `firewall_allowed_services` takes effect again | The README promises it; without it you are locked out |
+| `name`, `logging` and rules without `proto` work | They always failed |
+| An empty service, or a rule with neither or both of a port and a service, stops the role before any change | It would open every port, or ignore the port |
+| Needs ansible-core 2.21 and `community.general` | The only version tested; the `ufw` module moved |
+
+A playbook that still sets `firewall_allowed_services` will now open those services, as the README
+says. A service whose profile is not on the host stops the role before the firewall is enabled.
+
+## Rejected alternatives
+
+- **Repair the RedHat code:** a different package per release, disabling firewalld, IPv6 rules and
+  translating every rule key, for systems outside the goal.
+- **Remove `firewall_allowed_services` from the README:** old playbooks that set it stay locked out.
+- **Manage nftables directly:** replaces the role instead of updating it, and breaks every rule key.
+- **Molecule:** another dependency for what one test play and two runs already cover.
+
+## Out of scope
+
+- `--check` on a host without `ufw` still fails, as today, because the module needs the program.
+- Rules removed from the variables stay on the host, as today; use `delete: true`.
+- Running the role with neither variable set still enables the firewall and blocks everything
+  incoming, as today; the README warns about it.
+
+## Risks
+
+| Risk | Caught by |
+|---|---|
+| A rule key changes meaning | The expected-rules comparison in `tests/test.yml`, on both systems |
+| SSH lockout | The `OpenSSH` rule in the same comparison; `tests/refusals.yml` for the order |
+| GitHub's kernel differs from the local one | The `role` job on the PR itself |
