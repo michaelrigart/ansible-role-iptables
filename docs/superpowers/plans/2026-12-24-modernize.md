@@ -2,8 +2,9 @@
 
 **Status:** Completed. Do not run this plan again. The reviews before the merge added a check for
 empty values, set the policy before enabling, moved the expected result to `tests/expected.yml`, and
-kept `with_items` instead of `loop`, which would have refused input that works today. The spec's
-Design and `Decisions made without you` hold the final version.
+kept `with_items` instead of `loop`, which would have refused input that works today. They also made
+an undefined variable stop the role. The spec's Design and `Decisions made without you` hold the
+final version.
 
 > **For agentic workers:** the tasks are small and build on each other, so the line's own session does
 > them in order, one commit each (superpowers:executing-plans, with the `plan-run` rules).
