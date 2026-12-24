@@ -113,11 +113,12 @@ repository's own name in a git checkout.
 - `tests/refusals.yml` runs the role with each of these: an unsupported system; an empty string
   instead of either list; an empty and a null service; a null rule; a rule with neither a port nor
   a service, and one with both; a rule with an empty port, one with an empty list and one with an
-  empty string as `from_ip`, and one with a null `to_ip`; a service without a profile; and a rule
-  whose `name` has no profile. All but the last two must be refused by an assertion while `ufw` is
-  not installed yet; the last two by the `ufw` module. After each one the firewall must be off, and
-  at the end it must hold no rules. The last two fail in steps 6 and 7, so this also fails if the
-  role enables the firewall before either step is done.
+  empty string as `from_ip`, and one with a null `to_ip`; a service without a profile; a rule whose
+  `name` has no profile; and a `ufw` that cannot set the policy (`tests/broken-policy/ufw`). All
+  but the last three must be refused by an assertion while `ufw` is not installed yet; the last
+  three by the `ufw` module. After each one the firewall must be off, and at the end it must hold
+  no rules. The last three fail in steps 6, 7 and 8, so this also fails if the role enables the
+  firewall before any of them is done.
 - `tests/test.yml` installs `openssh-server` for the `OpenSSH` profile and applies the role with one
   rule of each kind, one of them in a list inside the list and one with `delete: false`. It compares
   `ufw show added` and the default policy with the expected text (`tests/expected.yml`), applies the
@@ -175,16 +176,19 @@ says. A service whose profile is not on the host stops the role before the firew
 ## Decisions made without you
 
 1. **Refuse a rule with any empty value, not only an empty port or service.** The final review
-   showed that `from_ip: ''`, for example from an unset variable, opens a port to everyone, today as
-   well as in the design you signed. Options: leave it as today; refuse only empty addresses; refuse
-   every empty value. Taken: the last, because the module drops every empty value, so one rule
-   covers them all, and it stops before any change. Cost: a playbook that relies on an empty value
-   now fails with a message that says to leave the key out. To reverse: remove the task
-   `Check that no rule has an empty value` and the test cases for an empty or null address, and let
-   the port-or-service check treat an empty port and a null rule as missing.
+   showed that `from_ip: ''`, for example from an unset variable, opens a port to everyone, today
+   as well as in the design you signed. Options: leave it as today; refuse only empty addresses;
+   refuse every empty value. Taken: the last, because the module drops every empty value, so one
+   rule covers them all, and it stops before any change. Cost: a playbook that relies on an empty
+   value now fails with a message that says to leave the key out. To reverse: remove the task
+   `Check that no rule has an empty value` and its cases for an empty or null address, and take the
+   task `Check that every rule has either a port or a service` back from commit 3e00027, where an
+   empty `port`, `to_port` or `name` counts as missing. Keep the cases for an empty port and a null
+   rule, and add one for an empty `name`.
 2. **Set the deny policy in a step of its own, before enabling the firewall.** The review before
    the merge showed that the module enables `ufw` first when one task sets both, as today and as in
    the design you signed: if the policy then fails, the firewall is on and accepts everything.
    Options: leave it as today; two tasks. Taken: two tasks, because the end state is the same and a
-   failure now leaves the firewall as it was. To reverse: move `policy: deny` back into the task
-   `Enable ufw` and remove `Block everything else`.
+   firewall that was off now stays off when the policy fails. To reverse: move `policy: deny` back
+   into the task `Enable ufw` and remove `Block everything else` and the test case with
+   `tests/broken-policy/ufw`.
