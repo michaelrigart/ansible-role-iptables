@@ -64,7 +64,8 @@ Existing playbooks for Debian and Ubuntu keep working. One that still sets
 - The `ufw` module leaves out any empty value, which widens the rule. Tried on Debian 13: an empty
   service name opens every port, an empty `from_ip` opens the port to everyone, and an empty `to_ip`
   opens every port to anyone who sends from the named port.
-- `with_items` accepts a list inside the list of rules; `loop` alone does not.
+- Both lists are read with `with_items`, which also accepts a list inside the list, a single rule or
+  a single service. `loop` does not, and `flatten` turns an empty string into an empty list.
 - The RedHat code never installs the package that provides the `iptables` service, ignores every
   rule key except `port` and `proto` (a `deny` or a source-limited rule becomes "allow everyone"),
   and leaves IPv6 unfiltered.
@@ -75,21 +76,23 @@ Existing playbooks for Debian and Ubuntu keep working. One that still sets
 
 1. Stop unless `ansible_facts['os_family']` is `Debian`.
 2. Stop if an item in `firewall_allowed_services` is empty or null.
-3. Stop if a rule in `firewall_allowed_ports` is null or has an empty or null value under any key.
-   `false` is a value, so `delete: false` or `log: false` is accepted.
+3. Stop if an item in `firewall_allowed_ports` is not a rule, or has an empty or null value under
+   any key: an empty string, list or mapping. `false` is a value, so `delete: false` is accepted.
 4. Stop unless every rule has either a port (`port` or `to_port`) or a service (`name`), not both.
    When both are given, `ufw` silently ignores the port.
 5. Install `ufw` (`state: present`).
 6. Allow each service in `firewall_allowed_services`.
 7. Apply each rule in `firewall_allowed_ports`.
-8. Enable `ufw` with a default deny for incoming traffic.
+8. Set the default policy for incoming traffic to deny.
+9. Enable `ufw`.
 
-Steps 1 to 4 run before any change, and rules come before the firewall is enabled, so a failure in
-steps 1 to 7 does not enable a firewall that lacks its rules. The one exception exists today and
-stays: a rule may carry the module's `state` key, and `state: enabled` or `state: reset` acts at
-that item. The README advises against it. A list inside either list is flattened by one level, as
-`with_items` does today, without dropping null items, so that steps 2 and 3 see them. Both variables
-stay optional and default to an empty list inside the tasks.
+Steps 1 to 4 run before any change, and the rules and the policy come before the firewall is
+enabled, so a failure in steps 1 to 8 does not enable a firewall that lacks its rules or accepts
+everything. The one exception exists today and stays: a rule may carry the module's `state` key,
+and `state: enabled` or `state: reset` acts at that item. The README advises against it. Both lists
+are still read with `with_items`, so every form that works today still works, and an empty string
+or null in place of a list is refused instead of counting as "no rules". An empty list still means
+no rules. Both variables stay optional and default to an empty list inside the tasks.
 
 **Rule keys.** All keys the role passes today are still passed. Changes:
 
@@ -107,16 +110,18 @@ repository's own name in a git checkout.
 
 **Tests.** Both plays find the role through their own location, so they work in any checkout.
 
-- `tests/refusals.yml` runs the role with each of these and checks that it is refused by the
-  expected task: an empty service, a null service, a service without a profile, a null rule, a rule
-  with neither a port nor a service, a rule with both, a rule with an empty port, one with an empty
-  `from_ip`, one with a null `to_ip`, a rule whose `name` has no profile, and an unsupported system.
-  After each one the firewall must be off, and at the end it must hold no rules. The two missing
-  profiles fail in steps 6 and 7, so this also fails if the role enables the firewall before either
-  step is done.
-- `tests/test.yml` installs `openssh-server` for the `OpenSSH` profile, applies the role with one
-  rule of each kind, one of them in a list inside the list and one with `delete: false`, and
-  compares `ufw show added` and the default policy with the expected text.
+- `tests/refusals.yml` runs the role with each of these: an unsupported system; an empty string
+  instead of either list; an empty and a null service; a null rule; a rule with neither a port nor
+  a service, and one with both; a rule with an empty port, one with an empty list and one with an
+  empty string as `from_ip`, and one with a null `to_ip`; a service without a profile; and a rule
+  whose `name` has no profile. All but the last two must be refused by an assertion while `ufw` is
+  not installed yet; the last two by the `ufw` module. After each one the firewall must be off, and
+  at the end it must hold no rules. The last two fail in steps 6 and 7, so this also fails if the
+  role enables the firewall before either step is done.
+- `tests/test.yml` installs `openssh-server` for the `OpenSSH` profile and applies the role with one
+  rule of each kind, one of them in a list inside the list and one with `delete: false`. It compares
+  `ufw show added` and the default policy with the expected text (`tests/expected.yml`), applies the
+  role again without variables, and compares once more.
 
 **CI.** `.github/workflows/ci.yml` runs on pull requests and on pushes to `master`, with read-only
 permissions:
@@ -175,6 +180,11 @@ says. A service whose profile is not on the host stops the role before the firew
    every empty value. Taken: the last, because the module drops every empty value, so one rule
    covers them all, and it stops before any change. Cost: a playbook that relies on an empty value
    now fails with a message that says to leave the key out. To reverse: remove the task
-   `Check that no rule has an empty value` and the test cases for an empty `from_ip` and a null
-   `to_ip`; let the port-or-service check treat an empty or null value as missing again, and make
-   the cases for an empty port and a null rule expect that task.
+   `Check that no rule has an empty value` and the test cases for an empty or null address, and let
+   the port-or-service check treat an empty port and a null rule as missing.
+2. **Set the deny policy in a step of its own, before enabling the firewall.** The review before
+   the merge showed that the module enables `ufw` first when one task sets both, as today and as in
+   the design you signed: if the policy then fails, the firewall is on and accepts everything.
+   Options: leave it as today; two tasks. Taken: two tasks, because the end state is the same and a
+   failure now leaves the firewall as it was. To reverse: move `policy: deny` back into the task
+   `Enable ufw` and remove `Block everything else`.
