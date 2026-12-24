@@ -1,6 +1,6 @@
 # Modernize the iptables role for ansible-core 2.21
 
-**Status:** Implemented
+**Status:** In progress
 **Pull request:** from `feat/modernize` into `master`
 **Sign-off:** Michael, 2026-12-24: "I follow your recommendations"
 **Size:** about 200 lines of non-test code, added plus deleted: `tasks/` (about 90), the workflow
@@ -61,8 +61,10 @@ Existing playbooks for Debian and Ubuntu keep working. One that still sets
   example enables the firewall without an SSH rule and locks the user out.
 - `port` and `proto` are required in every rule. The `ufw` module refuses `name` or `logging`
   together with `proto`, so rules with either always fail.
-- The `ufw` module leaves out an empty port or name, so `ufw allow` then opens every port. Tried on
-  Debian 13 with an empty service name.
+- The `ufw` module leaves out any empty value, which widens the rule. Tried on Debian 13: an empty
+  service name opens every port, an empty `from_ip` opens the port to everyone, and an empty `to_ip`
+  opens every port to anyone who sends from the named port.
+- `with_items` accepts a list inside the list of rules; `loop` alone does not.
 - The RedHat code never installs the package that provides the `iptables` service, ignores every
   rule key except `port` and `proto` (a `deny` or a source-limited rule becomes "allow everyone"),
   and leaves IPv6 unfiltered.
@@ -73,19 +75,19 @@ Existing playbooks for Debian and Ubuntu keep working. One that still sets
 
 1. Stop unless `ansible_facts['os_family']` is `Debian`.
 2. Stop if an item in `firewall_allowed_services` is empty or null.
-3. Stop unless every item in `firewall_allowed_ports` has either a port (`port` or `to_port`) or a
-   service (`name`), not both; an empty or null value counts as missing. When both are given, `ufw`
-   silently ignores the port.
-4. Install `ufw` (`state: present`).
-5. Allow each service in `firewall_allowed_services`.
-6. Apply each rule in `firewall_allowed_ports`.
-7. Enable `ufw` with a default deny for incoming traffic.
+3. Stop if a rule in `firewall_allowed_ports` has an empty or null value under any key.
+4. Stop unless every rule has either a port (`port` or `to_port`) or a service (`name`), not both.
+   When both are given, `ufw` silently ignores the port.
+5. Install `ufw` (`state: present`).
+6. Allow each service in `firewall_allowed_services`.
+7. Apply each rule in `firewall_allowed_ports`.
+8. Enable `ufw` with a default deny for incoming traffic.
 
-Steps 1 to 3 run before any change, and rules come before the firewall is enabled, so a failure in
-steps 1 to 6 does not enable a firewall that lacks its rules. The one exception exists today and
+Steps 1 to 4 run before any change, and rules come before the firewall is enabled, so a failure in
+steps 1 to 7 does not enable a firewall that lacks its rules. The one exception exists today and
 stays: a rule may carry the module's `state` key, and `state: enabled` or `state: reset` acts at
-that item. The README advises against it. Both variables stay optional and default to an empty list
-inside the tasks.
+that item. The README advises against it. A list inside either list is flattened by one level, as
+`with_items` does today. Both variables stay optional and default to an empty list inside the tasks.
 
 **Rule keys.** All keys the role passes today are still passed. Changes:
 
@@ -97,18 +99,21 @@ inside the tasks.
 `templates/iptables.j2` and `handlers/main.yml` (used only by the RedHat code).
 
 **Metadata.** Platforms Ubuntu `noble` and Debian `trixie`, `galaxy_tags` instead of `categories`,
-`min_ansible_version: "2.21"`, the only version tested.
+`min_ansible_version: "2.21"`, the only version tested. `role_name: iptables` and
+`namespace: michaelrigart`, the name the README uses: without them `ansible-lint` rejects the
+repository's own name in a git checkout.
 
 **Tests.** Both plays find the role through their own location, so they work in any checkout.
 
 - `tests/refusals.yml` runs the role with each of these and checks that it is refused by the
   expected task: an empty service, a service without a profile, a rule with neither a port nor a
-  service, a rule with both, a rule with an empty port, a rule whose `name` has no profile, and an
-  unsupported system. After each one the firewall must be off, and at the end it must hold no rules.
-  The two missing profiles fail in steps 5 and 6, so this also fails if the role enables the
-  firewall before either step is done.
+  service, a rule with both, a rule with an empty port, one with an empty `from_ip`, one with a null
+  `to_ip`, a rule whose `name` has no profile, and an unsupported system. After each one the
+  firewall must be off, and at the end it must hold no rules. The two missing profiles fail in steps
+  6 and 7, so this also fails if the role enables the firewall before either step is done.
 - `tests/test.yml` installs `openssh-server` for the `OpenSSH` profile, applies the role with one
-  rule of each kind, and compares `ufw show added` and the default policy with the expected text.
+  rule of each kind, one of them in a list inside the list, and compares `ufw show added` and the
+  default policy with the expected text.
 
 **CI.** `.github/workflows/ci.yml` runs on pull requests and on pushes to `master`, with read-only
 permissions:
@@ -130,7 +135,7 @@ rule keys, the SSH warning, and a list of the behaviour changes below.
 | RedHat and Fedora are no longer supported; the role stops with an error | The code cannot work on current releases and is unsafe where it does |
 | `firewall_allowed_services` takes effect again | The README promises it; without it you are locked out |
 | `name`, `logging` and rules without `proto` work | They always failed |
-| An empty service, or a rule with neither or both of a port and a service, stops the role before any change | It would open every port, or ignore the port |
+| An empty service, a rule with an empty value, or a rule with neither or both of a port and a service, stops the role before any change | The rule would be wider than written, or ignore the port |
 | Needs ansible-core 2.21 and `community.general` | The only version tested; the `ufw` module moved |
 
 A playbook that still sets `firewall_allowed_services` will now open those services, as the README
@@ -155,6 +160,16 @@ says. A service whose profile is not on the host stops the role before the firew
 
 | Risk | Caught by |
 |---|---|
-| A rule key changes meaning | The expected-rules comparison in `tests/test.yml`, on both systems |
+| A rule key changes meaning | The expected-rules comparison in `tests/test.yml`, on both systems, for every key except `policy` and `state` |
 | SSH lockout | The `OpenSSH` rule in the same comparison; `tests/refusals.yml` for the order |
 | GitHub's kernel differs from the local one | The `role` job on the PR itself |
+
+## Decisions made without you
+
+1. **Refuse a rule with any empty value, not only an empty port or service.** The final review
+   showed that `from_ip: ''`, for example from an unset variable, opens a port to everyone, today as
+   well as in the design you signed. Options: leave it as today; refuse only empty addresses; refuse
+   every empty value. Taken: the last, because the module drops every empty value, so one rule
+   covers them all, and it stops before any change. Cost: a playbook that relies on an empty value
+   now fails with a message that says to leave the key out. To reverse: remove the task
+   `Check that no rule has an empty value` and its two test cases.
