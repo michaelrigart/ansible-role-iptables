@@ -1,37 +1,102 @@
 Ansible iptables Role
 =====================
 
-An ansible role for installing and configuring iptables.
+An Ansible role that installs `ufw`, sets its rules and blocks all other incoming traffic.
+
+Requirements
+------------
+
+- Ubuntu 24.04 or Debian 13. The role stops with an error on systems outside the Debian family.
+- ansible-core 2.21 or later.
+- The `community.general` collection. The `ansible` package includes it; with only ansible-core,
+  run `ansible-galaxy collection install community.general`.
 
 Role Variables
 --------------
 
-```yaml
-firewall_allowed_ports: Define a list of cits that specify all different rules. Every item in the dict stands for a parameter of the ufw module. Default rule value is allow
-```
-
-**Don't forget to allow port 22 for SSH, or your first run will lock you out of your servers!**
+**Don't forget to allow SSH, or your first run will lock you out of your servers!** Allow it by
+port:
 
 ```yaml
 firewall_allowed_ports:
   - port: 22
     proto: tcp
 ```
-or
+
+or by service:
 
 ```yaml
 firewall_allowed_services:
-    - OpenSSH
+  - OpenSSH
 ```
 
+Both variables are optional and can be used together.
+
+### firewall_allowed_services
+
+A list of `ufw` application profiles to allow. A profile must be on the server: `ufw app list` shows
+them, and the `openssh-server` package brings `OpenSSH`.
+
+### firewall_allowed_ports
+
+A list of rules. Each rule has either a port or a service, not both:
+
+| Key | Meaning |
+|---|---|
+| `port` or `to_port` | A port, or a range in quotes, such as `'8000:8010'` |
+| `name` | A `ufw` application profile |
+| `proto` | `tcp` or `udp`; leave it out for both. A range needs it, and `name` does not allow it |
+| `rule` | `allow` (default), `deny`, `reject` or `limit` |
+
+These keys go to the
+[`ufw` module](https://docs.ansible.com/ansible/latest/collections/community/general/ufw_module.html)
+as they are: `delete`, `direction`, `from_ip`, `from_port`, `insert`, `log`, `logging`, `policy`,
+`route`, `state` and `to_ip`. Avoid `state`: it acts before the remaining rules are in place.
+
+```yaml
+firewall_allowed_ports:
+  - port: 443
+    proto: tcp
+  - name: OpenSSH
+    from_ip: 10.0.0.0/8
+    rule: limit
+  - port: 25
+    proto: tcp
+    rule: deny
+    direction: out
+```
+
+A rule that you take out of the list stays on the server. To remove it, keep it in the list with
+`delete: true` for one run.
+
 Example Playbook
--------------------------
+----------------
 
 ```yaml
 - hosts: servers
+  become: true
   roles:
-     - { role: MichaelRigart.iptables, become: true }
+    - role: MichaelRigart.iptables
+      vars:
+        firewall_allowed_services:
+          - OpenSSH
+        firewall_allowed_ports:
+          - port: 443
+            proto: tcp
 ```
+
+Changes in behaviour
+--------------------
+
+Compared with the versions for Ansible 2.2:
+
+- RedHat and Fedora are no longer supported. The role stops there with an error.
+- `firewall_allowed_services` takes effect again. A playbook that still sets it now opens those
+  services.
+- `name`, `logging` and rules without `proto` work. They always failed before.
+- An empty service, or a rule with neither or both of a port and a service, stops the role before it
+  changes anything.
+- The role needs ansible-core 2.21 and the `community.general` collection.
 
 License
 -------
