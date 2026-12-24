@@ -1,6 +1,6 @@
 # Modernize the iptables role for ansible-core 2.21
 
-**Status:** Implemented
+**Status:** In progress
 **Pull request:** from `feat/modernize` into `master`
 **Sign-off:** Michael, 2026-12-24: "I follow your recommendations"
 **Size:** about 200 lines of non-test code, added plus deleted: `tasks/` (about 90), the workflow
@@ -95,8 +95,9 @@ everything. The one exception exists today and stays: a rule may carry the modul
 and `state: enabled` or `state: reset` acts at that item. The README advises against it. Both lists
 are still read with `with_items`, so every form that works today still works, and an empty string
 or null in place of a list is refused instead of counting as "no rules". An empty list still means
-no rules. Both variables stay optional. Their default, an empty list, moves from the tasks to
-`defaults/main.yml`, so a variable that refers to something undefined stops the role.
+no rules. Both variables stay optional. The tasks read them with the `vars` lookup and
+`default=[]`: a variable that is not set is an empty list, and one that refers to something
+undefined stops the role.
 
 **Rule keys.** All keys the role passes today are still passed. Changes:
 
@@ -202,8 +203,11 @@ says. A service whose profile is not on the host stops the role before the firew
 3. **Stop on an undefined variable instead of reading it as an empty list.** The final review
    showed that a list built with an undefined variable, or a typo in its name, silently leaves out
    every rule and still enables the firewall, today as well as in the design you signed. That locks
-   you out of a new server. Options: leave it as today; move the defaults to `defaults/main.yml`.
-   Taken: the second, because Ansible then reports the undefined variable itself, before any
-   change. Cost: a playbook that relies on an undefined variable now fails; it can use
-   `default([])` on that variable. To reverse: delete `defaults/main.yml`, put `| default([])` back
-   in the five `with_items` lines, and remove the two test cases with `undefined`.
+   you out of a new server. Options: leave it as today; set the defaults in `defaults/main.yml`;
+   read both variables with the `vars` lookup. Taken: the last. Ansible then reports the undefined
+   variable itself, before any change. A defaults file does that too, but it also makes both
+   variables count as defined in the rest of the play, so a task there that only sets them when
+   they are not defined would be skipped. Cost: a playbook that relies on an undefined variable now
+   fails; it can use `default([])` on that variable. To reverse: use `firewall_allowed_services |
+   default([])` and `firewall_allowed_ports | default([])` in the five `with_items` lines, and
+   remove the two test cases with `undefined`.
