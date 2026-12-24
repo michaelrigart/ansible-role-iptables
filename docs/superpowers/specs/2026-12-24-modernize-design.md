@@ -1,6 +1,6 @@
 # Modernize the iptables role for ansible-core 2.21
 
-**Status:** Implemented
+**Status:** In progress
 **Pull request:** from `feat/modernize` into `master`
 **Sign-off:** Michael, 2026-12-24: "I follow your recommendations"
 **Size:** about 200 lines of non-test code, added plus deleted: `tasks/` (about 90), the workflow
@@ -95,9 +95,12 @@ everything. The one exception exists today and stays: a rule may carry the modul
 and `state: enabled` or `state: reset` acts at that item. The README advises against it. Both lists
 are still read with `with_items`, so every form that works today still works, and an empty string
 or null in place of a list is refused instead of counting as "no rules". An empty list still means
-no rules. Both variables stay optional. The tasks read them with the `vars` lookup and
+no rules.
+
+Both variables stay optional. After step 1 the role reads them once, with the `vars` lookup and
 `default=[]`: a variable that is not set is an empty list, and one that refers to something
-undefined stops the role.
+undefined stops the role. Every later step uses that copy, so a value that changes between two
+reads, such as a DNS lookup, cannot pass the checks and then be empty in the rule.
 
 **Rule keys.** All keys the role passes today are still passed. Changes:
 
@@ -126,10 +129,11 @@ repository's own name in a git checkout.
   hold no rules. The last three fail in steps 6, 7 and 8, so this also fails if the role enables
   the firewall before any of them is done.
 - `tests/test.yml` installs `openssh-server` for the `OpenSSH` profile and applies the role with
-  one rule of each kind, one of them in a list inside the list and one with `delete: false`. It
-  compares `ufw show added` and the default policy with the expected text (`tests/expected.yml`),
-  applies the role again without variables, and compares once more. On the first run it turns the
-  firewall off in between, so the role without variables has to turn it on again.
+  one rule of each kind, one of them in a list inside the list, one with `delete: false`, and one
+  whose address can be read only once. It compares `ufw show added` and the default policy with the
+  expected text (`tests/expected.yml`), applies the role again without variables, and compares once
+  more. On the first run it turns the firewall off in between, so the role without variables has to
+  turn it on again.
 
 **CI.** `.github/workflows/ci.yml` runs on pull requests and on pushes to `master`, with read-only
 permissions:
@@ -152,6 +156,7 @@ rule keys, the SSH warning, and a list of the behaviour changes below.
 | `firewall_allowed_services` takes effect again | The README promises it; without it you are locked out |
 | `name`, `logging` and rules without `proto` work | They always failed |
 | An empty service, a rule with an empty value, or a rule with neither or both of a port and a service, stops the role before any change | The rule would be wider than written, or ignore the port |
+| When the deny policy cannot be set, a firewall that was off stays off | It went on first and accepted everything |
 | A variable that refers to something undefined stops the role | It counted as an empty list, which turned the firewall on without its rules |
 | Needs ansible-core 2.21 and `community.general` | The only version tested; the `ufw` module moved |
 
@@ -209,5 +214,5 @@ says. A service whose profile is not on the host stops the role before the firew
    variables count as defined in the rest of the play, so a task there that only sets them when
    they are not defined would be skipped. Cost: a playbook that relies on an undefined variable now
    fails; it can use `default([])` on that variable. To reverse: use `firewall_allowed_services |
-   default([])` and `firewall_allowed_ports | default([])` in the five `with_items` lines, and
-   remove the two test cases with `undefined`.
+   default([])` and `firewall_allowed_ports | default([])` in the task `Read the services and the
+   rules once`, and remove the two test cases with `undefined`.
