@@ -1,5 +1,7 @@
 ---
 galaxy_info:
+  role_name: iptables
+  namespace: michaelrigart
   author: Michaël Rigart
   description: An Ansible role for installing and configuring ufw on Debian and Ubuntu.
   company: Netronix.be
