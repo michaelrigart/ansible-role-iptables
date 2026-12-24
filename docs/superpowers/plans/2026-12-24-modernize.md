@@ -60,8 +60,10 @@ the firewall. Two test plays run it for real; the workflow runs them in containe
 
 - [ ] **Step 1: Write `tests/test.yml`.** Both plays run on `all` with `become: true` and use the
   role as `'{{ playbook_dir | dirname }}'`.
-  - First play: `pre_tasks` installs `openssh-server`, then the role with
-    `firewall_allowed_services: [OpenSSH]` and these `firewall_allowed_ports`:
+  - First play: `pre_tasks` installs `openssh-server` and `ufw` and, while the firewall is off, runs
+    `ufw default allow incoming`, so that the role has a policy to correct; the second run skips
+    this. Then the role with `firewall_allowed_services: [OpenSSH]` and these
+    `firewall_allowed_ports`:
 
     ```yaml
     - {port: 80, proto: tcp}
@@ -102,10 +104,11 @@ the firewall. Two test plays run it for real; the workflow runs them in containe
   | services `[Missing]` | Allow services before enabling firewall |
   | rule `{name: Missing}` | Set rules before enabling firewall |
 
-  `refused.yml` includes the role in a block that ends in a `fail` task, compares
-  `ansible_failed_task.name` with the expected task in its `rescue`, and then asserts that
-  `ufw status` does not say `Status: active` (`ufw` may not be installed yet). After the loop,
-  `refusals.yml` asserts that `ufw show added` lists `(None)`.
+  `refused.yml` includes the role in a block that ends in a `fail` task and compares
+  `ansible_failed_task.name` with the expected task in its `rescue`. It then asserts that
+  `/usr/sbin/ufw` exists only after the last two cases, so the first five are refused before the
+  installation. Once `ufw` is there, `ufw status` must succeed and say `Status: inactive`. After the
+  loop, `refusals.yml` asserts that `ufw show added` lists `(None)`. The play needs a clean host.
 
 - [ ] **Step 3: See both fail on the old role.** Run both plays in a clean `debian:13` container.
   Expected: both stop on the removed `include`.
@@ -131,9 +134,9 @@ the firewall. Two test plays run it for real; the workflow runs them in containe
   ansible 14.2.0 in a virtual environment: `tests/refusals.yml` once, `tests/test.yml` twice.
   Expected: `failed=0` each time, and `changed=0` in the last run.
 
-- [ ] **Step 7: Revert check.** In a throwaway copy, each change must make a play fail: drop task 2;
-  drop task 3; move task 7 before task 5; move task 7 between 5 and 6; drop task 5; drop `insert`
-  from task 6.
+- [ ] **Step 7: Revert check.** In a throwaway copy, each change must make a play fail: drop task 1,
+  2, 3, 4 or 5; move task 4 before task 1; move task 7 before task 5; move task 7 between 5 and 6;
+  drop `insert` from task 6; drop `policy` from task 7.
 
 - [ ] **Step 8: Lint and check the syntax.** `ansible-lint --strict` reports 0 failures and 0
   warnings; `ansible-playbook -i tests/inventory --syntax-check tests/refusals.yml tests/test.yml`
@@ -197,5 +200,8 @@ the firewall. Two test plays run it for real; the workflow runs them in containe
 ## Finish
 
 - The full suite on the final commit: lint, syntax check and the `role` steps on both images.
-- The final whole-branch review, then the independent pre-merge review, then the PR.
-- The last commit before the PR sets the spec to `Implemented` and marks this plan as completed.
+- The final whole-branch review, then a commit that sets the spec to `Implemented` and marks this plan
+  as completed, then the independent pre-merge review, then the PR.
+- On the PR's head, `gh pr checks` must show `lint` and both `role` jobs green. A failure is fixed on
+  this branch and reviewed again before the PR is reported as ready. If `ufw` does not start there, or
+  Actions is switched off, the spec's decisions 1 and 2 apply.
