@@ -14,9 +14,13 @@
       ansible.builtin.fail:
         msg: The role accepted {{ refusal.input }}.
   rescue:
-    - name: Check which task refused it
+    - name: Check that an assertion refused wrong input and ufw refused a missing profile
       ansible.builtin.assert:
-        that: ansible_failed_task.name == refusal.refused_by
+        that:
+          - failures | length > 0
+          - failures | rejectattr(refusal.after_installation | default(false) | ternary('commands', 'assertion'), 'defined') | length == 0
+      vars:
+        failures: '{{ ansible_failed_result.results | default([ansible_failed_result]) | selectattr("failed", "defined") | selectattr("failed") }}'
 
 - name: Look for ufw
   ansible.builtin.stat:

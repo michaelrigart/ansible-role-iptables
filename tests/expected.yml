@@ -1,0 +1,33 @@
+---
+- name: Read the rules
+  ansible.builtin.command: ufw show added
+  register: added
+  changed_when: false
+
+- name: Read the firewall status
+  ansible.builtin.command: ufw status verbose
+  register: status
+  changed_when: false
+
+- name: Check the rules
+  ansible.builtin.assert:
+    that: added.stdout_lines[1:] == expected
+    fail_msg: '{{ added.stdout_lines }}'
+  vars:
+    expected:
+      - ufw allow 8000:8010/udp
+      - ufw allow OpenSSH
+      - ufw allow 80/tcp
+      - ufw allow 53
+      - ufw allow log from 10.0.0.0/8 port 4000 to 10.1.2.3 port 8080 proto tcp
+      - ufw deny out 25/tcp
+      - ufw limit from 10.0.0.0/8 to any app OpenSSH
+      - ufw route allow 9000/tcp
+
+- name: Check that the firewall is on and denies incoming traffic
+  ansible.builtin.assert:
+    that:
+      - "'Status: active' in status.stdout_lines"
+      - "'Logging: on (medium)' in status.stdout_lines"
+      - "'Default: deny (incoming), allow (outgoing), deny (routed)' in status.stdout_lines"
+    fail_msg: '{{ status.stdout_lines }}'

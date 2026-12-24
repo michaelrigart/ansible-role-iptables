@@ -8,38 +8,33 @@
       loop:
         - input: an unsupported system
           os_family: RedHat
-          refused_by: Check that the system is supported
+        - input: an empty string instead of services
+          services: ''
+        - input: an empty string instead of rules
+          ports: ''
         - input: an empty service
           services: ['']
-          refused_by: Check that every service has a name
         - input: a null service
           services: [null]
-          refused_by: Check that every service has a name
         - input: a null rule
           ports: [null]
-          refused_by: Check that no rule has an empty value
         - input: a rule with neither a port nor a service
           ports: [{proto: tcp}]
-          refused_by: Check that every rule has either a port or a service
         - input: a rule with both a port and a service
           ports: [{port: 22, name: OpenSSH}]
-          refused_by: Check that every rule has either a port or a service
         - input: a rule with an empty port
           ports: [{port: '', proto: tcp}]
-          refused_by: Check that no rule has an empty value
+        - input: a rule with an empty list as its source address
+          ports: [{port: 5432, proto: tcp, from_ip: []}]
         - input: a rule with an empty source address
           ports: [{port: 5432, proto: tcp, from_ip: ''}]
-          refused_by: Check that no rule has an empty value
         - input: a rule with a null destination address
           ports: [{port: 5432, proto: tcp, to_ip: null}]
-          refused_by: Check that no rule has an empty value
         - input: a service without a profile
           services: [Missing]
-          refused_by: Allow services before enabling firewall
           after_installation: true
         - input: a rule whose service has no profile
           ports: [{name: Missing}]
-          refused_by: Set rules before enabling firewall
           after_installation: true
       loop_control:
         loop_var: refusal

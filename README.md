@@ -57,8 +57,11 @@ as they are: `delete`, `direction`, `from_ip`, `from_port`, `insert`, `log`, `lo
 `route`, `state` and `to_ip`. Avoid `state`, which acts before the remaining rules are in place, and
 `policy`, which the role sets back to deny at the end.
 
-The first rule that matches wins. Services come first, then the rules in the order of the list. Use
-`insert: 1` to put a rule before all others.
+The role ignores any other key.
+
+The first rule that matches wins. Services come first, then the rules in the order of the list.
+`insert: 1` puts a new rule before the ones that are already there, and fails when there are none. It
+does not move a rule that exists: remove that rule first, as described below.
 
 ```yaml
 firewall_allowed_ports:
