@@ -4,7 +4,7 @@
   become: true
   vars:
     firewall_allowed_services:
-      - OpenSSH
+      - "{{ lookup('ansible.builtin.pipe', 'mkdir /tmp/service-was-read && echo OpenSSH') }}"
     firewall_allowed_ports:
       - - port: 80
           proto: tcp
@@ -30,6 +30,9 @@
       - port: 9000
         proto: tcp
         route: true
+      - port: 5432
+        proto: tcp
+        from_ip: "{{ lookup('ansible.builtin.pipe', 'mkdir /tmp/address-was-read && echo 10.0.0.5') }}"
       - port: 8443
         proto: tcp
         delete: true
@@ -41,6 +44,15 @@
           - ufw
         update_cache: true
         cache_valid_time: 3600
+
+    - name: Let the role read the service and one address a single time
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: absent
+      loop:
+        - /tmp/service-was-read
+        - /tmp/address-was-read
+      changed_when: false
 
     - name: Read the firewall status
       ansible.builtin.command: ufw status

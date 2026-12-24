@@ -4,11 +4,16 @@
     that: ansible_facts['os_family'] == 'Debian'
     fail_msg: This role supports Debian and Ubuntu only.
 
+- name: Read the services and the rules once
+  ansible.builtin.set_fact:
+    iptables_services: "{{ lookup('ansible.builtin.vars', 'firewall_allowed_services', default=[]) }}"
+    iptables_rules: "{{ lookup('ansible.builtin.vars', 'firewall_allowed_ports', default=[]) }}"
+
 - name: Check that every service has a name
   ansible.builtin.assert:
     that: item is truthy
     fail_msg: An item in firewall_allowed_services is empty.
-  with_items: "{{ lookup('ansible.builtin.vars', 'firewall_allowed_services', default=[]) }}"
+  with_items: '{{ iptables_services }}'
 
 - name: Check that no rule has an empty value
   ansible.builtin.assert:
@@ -16,13 +21,13 @@
       - item is mapping
       - item.values() | select('in', ['', none, [], {}]) | length == 0
     fail_msg: An item in firewall_allowed_ports is not a rule or has an empty value. Leave an unused key out instead.
-  with_items: "{{ lookup('ansible.builtin.vars', 'firewall_allowed_ports', default=[]) }}"
+  with_items: '{{ iptables_rules }}'
 
 - name: Check that every rule has either a port or a service
   ansible.builtin.assert:
     that: (item.port is defined or item.to_port is defined) != (item.name is defined)
     fail_msg: Every item in firewall_allowed_ports needs either a port or a name, not both.
-  with_items: "{{ lookup('ansible.builtin.vars', 'firewall_allowed_ports', default=[]) }}"
+  with_items: '{{ iptables_rules }}'
 
 - name: Ensure ufw is installed
   ansible.builtin.apt:
@@ -35,7 +40,7 @@
   community.general.ufw:
     rule: allow
     name: '{{ item }}'
-  with_items: "{{ lookup('ansible.builtin.vars', 'firewall_allowed_services', default=[]) }}"
+  with_items: '{{ iptables_services }}'
 
 - name: Set rules before enabling firewall
   community.general.ufw:
@@ -54,7 +59,7 @@
     state: '{{ item.state | default(omit) }}'
     to_ip: '{{ item.to_ip | default(omit) }}'
     to_port: '{{ item.port | default(item.to_port) | default(omit) }}'
-  with_items: "{{ lookup('ansible.builtin.vars', 'firewall_allowed_ports', default=[]) }}"
+  with_items: '{{ iptables_rules }}'
 
 - name: Block everything else
   community.general.ufw:

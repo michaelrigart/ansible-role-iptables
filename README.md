@@ -107,8 +107,10 @@ Compared with the versions for Ansible 2.2:
 - An empty service, a rule with an empty value, or a rule with neither or both of a port and a
   service, stops the role before it changes anything. An empty `from_ip` used to open the port to
   everyone.
-- A variable that refers to something undefined stops the role. It used to count as an empty list,
-  which turned the firewall on without its rules.
+- A variable that refers to something undefined stops the role. It used to skip every rule then, and
+  still turn the firewall on.
+- When the deny policy cannot be set, a firewall that was off stays off, unless a rule uses `state`.
+  It used to go on first.
 - The role needs ansible-core 2.21 and the `community.general` collection.
 
 License

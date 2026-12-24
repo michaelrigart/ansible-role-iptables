@@ -23,6 +23,7 @@
       - ufw deny out 25/tcp
       - ufw limit from 10.0.0.0/8 to any app OpenSSH
       - ufw route allow 9000/tcp
+      - ufw allow from 10.0.0.5 to any port 5432 proto tcp
 
 - name: Check that the firewall is on and denies incoming traffic
   ansible.builtin.assert:
