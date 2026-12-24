@@ -181,10 +181,10 @@ says. A service whose profile is not on the host stops the role before the firew
    refuse every empty value. Taken: the last, because the module drops every empty value, so one
    rule covers them all, and it stops before any change. Cost: a playbook that relies on an empty
    value now fails with a message that says to leave the key out. To reverse: remove the task
-   `Check that no rule has an empty value` and its cases for an empty or null address, and take the
-   task `Check that every rule has either a port or a service` back from commit 3e00027, where an
-   empty `port`, `to_port` or `name` counts as missing. Keep the cases for an empty port and a null
-   rule, and add one for an empty `name`.
+   `Check that no rule has an empty value` and its cases for an empty or null address, and give the
+   task `Check that every rule has either a port or a service` its condition (`that`) from commit
+   3e00027, where an empty `port`, `to_port` or `name` counts as missing; keep its `with_items`.
+   Keep the cases for an empty port and a null rule, and add one for an empty `name`.
 2. **Set the deny policy in a step of its own, before enabling the firewall.** The review before
    the merge showed that the module enables `ufw` first when one task sets both, as today and as in
    the design you signed: if the policy then fails, the firewall is on and accepts everything.
