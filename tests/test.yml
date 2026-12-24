@@ -60,8 +60,16 @@
 - name: Test the role without variables
   hosts: all
   become: true
+  pre_tasks:
+    - name: Turn the firewall off and accept incoming traffic until the role runs again
+      ansible.builtin.command: '{{ item }}'
+      loop:
+        - ufw disable
+        - ufw default allow incoming
+      changed_when: true
+      when: "'Status: inactive' in before.stdout_lines"
   roles:
     - role: '{{ playbook_dir | dirname }}'
   post_tasks:
-    - name: Check that nothing changed
+    - name: Check that the firewall is back on with the same rules
       ansible.builtin.include_tasks: expected.yml
