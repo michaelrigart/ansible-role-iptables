@@ -64,11 +64,11 @@ Existing playbooks for Debian and Ubuntu keep working. One that still sets
 - The `ufw` module leaves out any empty value, which widens the rule. Tried on Debian 13: an empty
   service name opens every port, an empty `from_ip` opens the port to everyone, and an empty `to_ip`
   opens every port to anyone who sends from the named port.
-- Both lists are read with `with_items`, which also accepts a list inside the list, a single rule or
-  a single service. `loop` does not, and `flatten` turns an empty string into an empty list.
-- Both lists are read through `default([])`, which also hides an undefined variable inside them: a
-  list that adds `host_ports` to an SSH rule counts as empty when `host_ports` is missing, and the
-  firewall goes on without the SSH rule.
+- The rules are read with `with_items`, which also accepts a list inside the list or a single rule.
+  `loop` does not, and `flatten` turns an empty string into an empty list.
+- The rules are applied only `when: firewall_allowed_ports is defined`. That is also false when the
+  list refers to something undefined: a list that adds `host_ports` to an SSH rule is skipped as a
+  whole when `host_ports` is missing, and the firewall goes on without the SSH rule.
 - The RedHat code never installs the package that provides the `iptables` service, ignores every
   rule key except `port` and `proto` (a `deny` or a source-limited rule becomes "allow everyone"),
   and leaves IPv6 unfiltered.
@@ -93,9 +93,9 @@ Steps 1 to 4 run before any change, and the rules and the policy come before the
 enabled, so a failure in steps 1 to 8 does not enable a firewall that lacks its rules or accepts
 everything. The one exception exists today and stays: a rule may carry the module's `state` key,
 and `state: enabled` or `state: reset` acts at that item. The README advises against it. Both lists
-are still read with `with_items`, so every form that works today still works, and an empty string
-or null in place of a list is refused instead of counting as "no rules". An empty list still means
-no rules.
+go through `with_items`, as the rules do today, so every form of the rules that works today still
+works, and an empty string or null in place of a list is refused instead of counting as "no rules".
+An empty list still means no rules.
 
 Both variables stay optional. After step 1 the role reads them once, with the `vars` lookup and
 `default=[]`: a variable that is not set is an empty list, and one that refers to something
@@ -130,10 +130,10 @@ repository's own name in a git checkout.
   the firewall before any of them is done.
 - `tests/test.yml` installs `openssh-server` for the `OpenSSH` profile and applies the role with
   one rule of each kind, one of them in a list inside the list, one with `delete: false`, and one
-  whose address can be read only once. It compares `ufw show added` and the default policy with the
-  expected text (`tests/expected.yml`), applies the role again without variables, and compares once
-  more. On the first run it turns the firewall off in between, so the role without variables has to
-  turn it on again.
+  whose address can be read only once; the service can be read only once too. It compares `ufw show
+  added` and the default policy with the expected text (`tests/expected.yml`), applies the role
+  again without variables, and compares once more. On the first run it turns the firewall off in
+  between, so the role without variables has to turn it on again.
 
 **CI.** `.github/workflows/ci.yml` runs on pull requests and on pushes to `master`, with read-only
 permissions:
@@ -156,8 +156,8 @@ rule keys, the SSH warning, and a list of the behaviour changes below.
 | `firewall_allowed_services` takes effect again | The README promises it; without it you are locked out |
 | `name`, `logging` and rules without `proto` work | They always failed |
 | An empty service, a rule with an empty value, or a rule with neither or both of a port and a service, stops the role before any change | The rule would be wider than written, or ignore the port |
-| When the deny policy cannot be set, a firewall that was off stays off | It went on first and accepted everything |
-| A variable that refers to something undefined stops the role | It counted as an empty list, which turned the firewall on without its rules |
+| When the deny policy cannot be set, a firewall that was off stays off, unless a rule uses `state` | It went on first and accepted everything |
+| A variable that refers to something undefined stops the role | The role skipped every rule and still turned the firewall on |
 | Needs ansible-core 2.21 and `community.general` | The only version tested; the `ufw` module moved |
 
 A playbook that still sets `firewall_allowed_services` will now open those services, as the README
@@ -202,17 +202,18 @@ says. A service whose profile is not on the host stops the role before the firew
    the merge showed that the module enables `ufw` first when one task sets both, as today and as in
    the design you signed: if the policy then fails, the firewall is on and accepts everything.
    Options: leave it as today; two tasks. Taken: two tasks, because the end state is the same and a
-   firewall that was off now stays off when the policy fails. To reverse: move `policy: deny` back
-   into the task `Enable ufw` and remove `Block everything else` and the test case with
-   `tests/broken-policy/ufw`.
-3. **Stop on an undefined variable instead of reading it as an empty list.** The final review
-   showed that a list built with an undefined variable, or a typo in its name, silently leaves out
-   every rule and still enables the firewall, today as well as in the design you signed. That locks
-   you out of a new server. Options: leave it as today; set the defaults in `defaults/main.yml`;
-   read both variables with the `vars` lookup. Taken: the last. Ansible then reports the undefined
-   variable itself, before any change. A defaults file does that too, but it also makes both
-   variables count as defined in the rest of the play, so a task there that only sets them when
-   they are not defined would be skipped. Cost: a playbook that relies on an undefined variable now
-   fails; it can use `default([])` on that variable. To reverse: use `firewall_allowed_services |
-   default([])` and `firewall_allowed_ports | default([])` in the task `Read the services and the
-   rules once`, and remove the two test cases with `undefined`.
+   firewall that was off now stays off when the policy fails, unless a rule uses `state`. To
+   reverse: move `policy: deny` back into the task `Enable ufw` and remove `Block everything else`
+   and the test case with `tests/broken-policy/ufw`.
+3. **Stop on an undefined variable instead of skipping the rules.** The final review showed that a
+   list built with an undefined variable, or a typo in its name, silently leaves out every rule and
+   still enables the firewall, today as well as in the design you signed. That locks you out of a
+   new server. Options: leave it as designed, with `default([])`, which has the same effect as
+   today's `is defined`; set the defaults in `defaults/main.yml`; read both variables with the
+   `vars` lookup. Taken: the last. Ansible then reports the undefined variable itself, before any
+   change. A defaults file does that too, but it also makes both variables count as defined in the
+   rest of the play, so a task there that only sets them when they are not defined would be
+   skipped. Cost: a playbook that relies on an undefined variable now fails; it can use
+   `default([])` on that variable. To reverse: use `firewall_allowed_services | default([])` and
+   `firewall_allowed_ports | default([])` in the task `Read the services and the rules once`, and
+   remove the two test cases with `undefined`.
