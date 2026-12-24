@@ -1,5 +1,7 @@
 # Modernize the iptables role: implementation plan
 
+**Status:** Completed. Do not run this plan again.
+
 > **For agentic workers:** the tasks are small and build on each other, so the line's own session does
 > them in order, one commit each (superpowers:executing-plans, with the `plan-run` rules).
 
@@ -58,7 +60,7 @@ the firewall. Two test plays run it for real; the workflow runs them in containe
 `tests/refusals.yml` and `tests/test.yml`, which the workflow runs with
 `-i tests/inventory -c local`.
 
-- [ ] **Step 1: Write `tests/test.yml`.** Both plays run on `all` with `become: true` and use the
+- [x] **Step 1: Write `tests/test.yml`.** Both plays run on `all` with `become: true` and use the
   role as `'{{ playbook_dir | dirname }}'`.
   - First play: `pre_tasks` installs `openssh-server` and `ufw` and, while the firewall is off, runs
     `ufw default allow incoming`, so that the role has a policy to correct; the second run skips
@@ -91,7 +93,7 @@ the firewall. Two test plays run it for real; the workflow runs them in containe
     - `ufw status verbose` has the lines `Status: active`, `Logging: on (medium)` and
       `Default: deny (incoming), allow (outgoing), deny (routed)`.
 
-- [ ] **Step 2: Write `tests/refusals.yml` and `tests/refused.yml`.** `refusals.yml` loops over the
+- [x] **Step 2: Write `tests/refusals.yml` and `tests/refused.yml`.** `refusals.yml` loops over the
   cases and includes `refused.yml` for each:
 
   | Input | Refused by the task |
@@ -110,10 +112,10 @@ the firewall. Two test plays run it for real; the workflow runs them in containe
   installation. Once `ufw` is there, `ufw status` must succeed and say `Status: inactive`. After the
   loop, `refusals.yml` asserts that `ufw show added` lists `(None)`. The play needs a clean host.
 
-- [ ] **Step 3: See both fail on the old role.** Run both plays in a clean `debian:13` container.
+- [x] **Step 3: See both fail on the old role.** Run both plays in a clean `debian:13` container.
   Expected: both stop on the removed `include`.
 
-- [ ] **Step 4: Rewrite `tasks/main.yml`** with these tasks, in this order, and delete the four files:
+- [x] **Step 4: Rewrite `tasks/main.yml`** with these tasks, in this order, and delete the four files:
   1. `Check that the system is supported`: `ansible_facts['os_family'] == 'Debian'`.
   2. `Check that every service has a name`: each item `is truthy`.
   3. `Check that every rule has either a port or a service`: exactly one of
@@ -127,22 +129,22 @@ the firewall. Two test plays run it for real; the workflow runs them in containe
   Both loops use `default([])`. The two list checks and the system check have a `fail_msg` that says
   what to correct.
 
-- [ ] **Step 5: Update `meta/main.yml`** as the spec's Metadata paragraph says, with a description
+- [x] **Step 5: Update `meta/main.yml`** as the spec's Metadata paragraph says, with a description
   that names `ufw`, Debian and Ubuntu. Author, company, licence and tags stay.
 
-- [ ] **Step 6: See them pass.** In clean `ubuntu:24.04` and `debian:13` containers, with
+- [x] **Step 6: See them pass.** In clean `ubuntu:24.04` and `debian:13` containers, with
   ansible 14.2.0 in a virtual environment: `tests/refusals.yml` once, `tests/test.yml` twice.
   Expected: `failed=0` each time, and `changed=0` in the last run.
 
-- [ ] **Step 7: Revert check.** In a throwaway copy, each change must make a play fail: drop task 1,
+- [x] **Step 7: Revert check.** In a throwaway copy, each change must make a play fail: drop task 1,
   2, 3, 4 or 5; move task 4 before task 1; move task 7 before task 5; move task 7 between 5 and 6;
   drop `insert` from task 6; drop `policy` from task 7.
 
-- [ ] **Step 8: Lint and check the syntax.** `ansible-lint --strict` reports 0 failures and 0
+- [x] **Step 8: Lint and check the syntax.** `ansible-lint --strict` reports 0 failures and 0
   warnings; `ansible-playbook -i tests/inventory --syntax-check tests/refusals.yml tests/test.yml`
   prints no warning.
 
-- [ ] **Step 9: Commit:** `Support current Ansible, Ubuntu and Debian`
+- [x] **Step 9: Commit:** `Support current Ansible, Ubuntu and Debian`
 
 ### Task 2: The workflow
 
@@ -150,7 +152,7 @@ the firewall. Two test plays run it for real; the workflow runs them in containe
 
 **Files:** create `.github/workflows/ci.yml`
 
-- [ ] **Step 1: Write the workflow** `CI`: on `pull_request` and on `push` to `master`;
+- [x] **Step 1: Write the workflow** `CI`: on `pull_request` and on `push` to `master`;
   `permissions: contents: read`; `bash` as the default shell, so that a failing playbook in a pipe
   fails its step. Both jobs run on `ubuntu-24.04`. Actions are pinned by commit:
   `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1) and
@@ -164,13 +166,13 @@ the firewall. Two test plays run it for real; the workflow runs them in containe
   - Each step that runs a playbook keeps its output in a file and fails if that holds
     `[DEPRECATION WARNING]`.
 
-- [ ] **Step 2: Run the `role` job's own steps,** read from the workflow file, in clean containers of
+- [x] **Step 2: Run the `role` job's own steps,** read from the workflow file, in clean containers of
   both images. Expected: every step exits 0.
 
-- [ ] **Step 3: Check the two guards.** With `[DEPRECATION WARNING]` in a log, and with a second run
+- [x] **Step 3: Check the two guards.** With `[DEPRECATION WARNING]` in a log, and with a second run
   that reports `changed=1`, the step's script exits with an error.
 
-- [ ] **Step 4: Lint again and commit:** `Test the role on every pull request`
+- [x] **Step 4: Lint again and commit:** `Test the role on every pull request`
 
 ### Task 3: The README
 
@@ -178,7 +180,7 @@ the firewall. Two test plays run it for real; the workflow runs them in containe
 
 **Files:** modify `README.md`
 
-- [ ] **Step 1: Rewrite the usage part.** Keep the title, licence and author. Cover, briefly:
+- [x] **Step 1: Rewrite the usage part.** Keep the title, licence and author. Cover, briefly:
   - Requirements: Ubuntu 24.04 or Debian 13, ansible-core 2.21, and `community.general`, which the
     `ansible` package includes and `ansible-galaxy collection install community.general` adds to a
     plain ansible-core.
@@ -191,11 +193,11 @@ the firewall. Two test plays run it for real; the workflow runs them in containe
   - Rules that leave the variables stay on the host; remove one with `delete: true`.
   - `Changes in behaviour`: the five rows of the spec's table.
 
-- [ ] **Step 2: Check it against the role.** Every key the README lists is in `tasks/main.yml` and
+- [x] **Step 2: Check it against the role.** Every key the README lists is in `tasks/main.yml` and
   the reverse; both SSH examples, run as written on a clean container with `openssh-server`, end with
   SSH allowed and the firewall on.
 
-- [ ] **Step 3: Commit:** `Describe the current behaviour in the README`
+- [x] **Step 3: Commit:** `Describe the current behaviour in the README`
 
 ## Finish
 

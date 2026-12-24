@@ -1,6 +1,7 @@
 # Modernize the iptables role for ansible-core 2.21
 
-**Status:** In progress
+**Status:** Implemented
+**Pull request:** from `feat/modernize` into `master`
 **Sign-off:** Michael, 2026-12-24: "I follow your recommendations"
 **Size:** about 200 lines of non-test code, added plus deleted: `tasks/` (about 90), the workflow
 (about 60), `meta/` (about 20), and the removed RedHat template and handler (about 25). One
