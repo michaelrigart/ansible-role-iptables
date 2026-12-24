@@ -45,13 +45,20 @@ A list of rules. Each rule has either a port or a service, not both:
 |---|---|
 | `port` or `to_port` | A port, or a range in quotes, such as `'8000:8010'` |
 | `name` | A `ufw` application profile |
-| `proto` | `tcp` or `udp`; leave it out for both. A range needs it, and `name` does not allow it |
+| `proto` | `tcp` or `udp`; leave it out for both. A range needs it |
 | `rule` | `allow` (default), `deny`, `reject` or `limit` |
+
+`name`, `proto` and `logging` exclude each other: use at most one of them in a rule. A key with an
+empty value is refused; leave the key out instead.
 
 These keys go to the
 [`ufw` module](https://docs.ansible.com/ansible/latest/collections/community/general/ufw_module.html)
 as they are: `delete`, `direction`, `from_ip`, `from_port`, `insert`, `log`, `logging`, `policy`,
-`route`, `state` and `to_ip`. Avoid `state`: it acts before the remaining rules are in place.
+`route`, `state` and `to_ip`. Avoid `state`, which acts before the remaining rules are in place, and
+`policy`, which the role sets back to deny at the end.
+
+The first rule that matches wins. Services come first, then the rules in the order of the list. Use
+`insert: 1` to put a rule before all others.
 
 ```yaml
 firewall_allowed_ports:
@@ -94,8 +101,9 @@ Compared with the versions for Ansible 2.2:
 - `firewall_allowed_services` takes effect again. A playbook that still sets it now opens those
   services.
 - `name`, `logging` and rules without `proto` work. They always failed before.
-- An empty service, or a rule with neither or both of a port and a service, stops the role before it
-  changes anything.
+- An empty service, a rule with an empty value, or a rule with neither or both of a port and a
+  service, stops the role before it changes anything. An empty `from_ip` used to open the port to
+  everyone.
 - The role needs ansible-core 2.21 and the `community.general` collection.
 
 License
