@@ -1,6 +1,7 @@
 # Modernize the iptables role: implementation plan
 
-**Status:** Completed. Do not run this plan again.
+**Status:** Completed. Do not run this plan again. The final review added a check for empty values
+and more test cases; the spec's Design and `Decisions made without you` hold the final version.
 
 > **For agentic workers:** the tasks are small and build on each other, so the line's own session does
 > them in order, one commit each (superpowers:executing-plans, with the `plan-run` rules).
