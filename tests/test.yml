@@ -1,3 +1,87 @@
-- hosts: all
+---
+- name: Test the role
+  hosts: all
+  become: true
+  vars:
+    firewall_allowed_services:
+      - OpenSSH
+    firewall_allowed_ports:
+      - port: 80
+        proto: tcp
+      - port: 53
+        logging: medium
+      - to_port: 8080
+        proto: tcp
+        from_ip: 10.0.0.0/8
+        log: true
+      - port: 25
+        proto: tcp
+        rule: deny
+        direction: out
+      - name: OpenSSH
+        from_ip: 10.0.0.0/8
+        rule: limit
+      - port: '8000:8010'
+        proto: udp
+        insert: 1
+      - port: 8443
+        proto: tcp
+        delete: true
+  pre_tasks:
+    - name: Install ufw and the OpenSSH service profile
+      ansible.builtin.apt:
+        name:
+          - openssh-server
+          - ufw
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Read the firewall status
+      ansible.builtin.command: ufw status
+      register: before
+      changed_when: false
+
+    - name: Accept incoming traffic by default until the role runs
+      ansible.builtin.command: ufw default allow incoming
+      changed_when: true
+      when: "'Status: inactive' in before.stdout_lines"
   roles:
-    - { role: ../../ansible-role-iptables, become: true }
+    - role: '{{ playbook_dir | dirname }}'
+
+- name: Test the role without variables
+  hosts: all
+  become: true
+  roles:
+    - role: '{{ playbook_dir | dirname }}'
+  post_tasks:
+    - name: Read the rules
+      ansible.builtin.command: ufw show added
+      register: added
+      changed_when: false
+
+    - name: Read the firewall status
+      ansible.builtin.command: ufw status verbose
+      register: status
+      changed_when: false
+
+    - name: Check the rules
+      ansible.builtin.assert:
+        that: added.stdout_lines[1:] == expected
+        fail_msg: '{{ added.stdout_lines }}'
+      vars:
+        expected:
+          - ufw allow 8000:8010/udp
+          - ufw allow OpenSSH
+          - ufw allow 80/tcp
+          - ufw allow 53
+          - ufw allow log from 10.0.0.0/8 to any port 8080 proto tcp
+          - ufw deny out 25/tcp
+          - ufw limit from 10.0.0.0/8 to any app OpenSSH
+
+    - name: Check that the firewall is on and denies incoming traffic
+      ansible.builtin.assert:
+        that:
+          - "'Status: active' in status.stdout_lines"
+          - "'Logging: on (medium)' in status.stdout_lines"
+          - "'Default: deny (incoming), allow (outgoing), deny (routed)' in status.stdout_lines"
+        fail_msg: '{{ status.stdout_lines }}'

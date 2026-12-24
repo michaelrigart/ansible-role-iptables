@@ -1,0 +1,43 @@
+---
+- name: Test what the role refuses
+  hosts: all
+  become: true
+  tasks:
+    - name: Try each input
+      ansible.builtin.include_tasks: refused.yml
+      loop:
+        - input: an unsupported system
+          os_family: RedHat
+          refused_by: Check that the system is supported
+        - input: an empty service
+          services: ['']
+          refused_by: Check that every service has a name
+        - input: a rule with neither a port nor a service
+          ports: [{proto: tcp}]
+          refused_by: Check that every rule has either a port or a service
+        - input: a rule with both a port and a service
+          ports: [{port: 22, name: OpenSSH}]
+          refused_by: Check that every rule has either a port or a service
+        - input: a rule with an empty port
+          ports: [{port: '', proto: tcp}]
+          refused_by: Check that every rule has either a port or a service
+        - input: a service without a profile
+          services: [Missing]
+          refused_by: Allow services before enabling firewall
+          after_installation: true
+        - input: a rule whose service has no profile
+          ports: [{name: Missing}]
+          refused_by: Set rules before enabling firewall
+          after_installation: true
+      loop_control:
+        loop_var: refusal
+        label: '{{ refusal.input }}'
+
+    - name: Read the rules
+      ansible.builtin.command: ufw show added
+      register: added
+      changed_when: false
+
+    - name: Check that no rule was added
+      ansible.builtin.assert:
+        that: added.stdout_lines[1:] == ['(None)']

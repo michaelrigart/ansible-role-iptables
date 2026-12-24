@@ -1,7 +1,54 @@
 ---
+- name: Check that the system is supported
+  ansible.builtin.assert:
+    that: ansible_facts['os_family'] == 'Debian'
+    fail_msg: This role supports Debian and Ubuntu only.
 
-- include: 'debian.yml'
-  when: ansible_os_family == 'Debian'
+- name: Check that every service has a name
+  ansible.builtin.assert:
+    that: item is truthy
+    fail_msg: An item in firewall_allowed_services is empty.
+  loop: '{{ firewall_allowed_services | default([]) }}'
 
-- include: 'redhat.yml'
-  when: ansible_os_family == 'RedHat'
+- name: Check that every rule has either a port or a service
+  ansible.builtin.assert:
+    that: (item.port | default(item.to_port) | default('')) is truthy != (item.name | default('')) is truthy
+    fail_msg: Every item in firewall_allowed_ports needs either a port or a name, not both.
+  loop: '{{ firewall_allowed_ports | default([]) }}'
+
+- name: Ensure ufw is installed
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Allow services before enabling firewall
+  community.general.ufw:
+    rule: allow
+    name: '{{ item }}'
+  loop: '{{ firewall_allowed_services | default([]) }}'
+
+- name: Set rules before enabling firewall
+  community.general.ufw:
+    rule: '{{ item.rule | default("allow") }}'
+    proto: '{{ item.proto | default(omit) }}'
+    delete: '{{ item.delete | default(omit) }}'
+    direction: '{{ item.direction | default(omit) }}'
+    from_ip: '{{ item.from_ip | default(omit) }}'
+    from_port: '{{ item.from_port | default(omit) }}'
+    insert: '{{ item.insert | default(omit) }}'
+    log: '{{ item.log | default(omit) }}'
+    logging: '{{ item.logging | default(omit) }}'
+    name: '{{ item.name | default(omit) }}'
+    policy: '{{ item.policy | default(omit) }}'
+    route: '{{ item.route | default(omit) }}'
+    state: '{{ item.state | default(omit) }}'
+    to_ip: '{{ item.to_ip | default(omit) }}'
+    to_port: '{{ item.port | default(item.to_port) | default(omit) }}'
+  loop: '{{ firewall_allowed_ports | default([]) }}'
+
+- name: Enable ufw and block everything else
+  community.general.ufw:
+    state: enabled
+    policy: deny

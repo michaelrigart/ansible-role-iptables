@@ -1,0 +1,39 @@
+---
+- name: Run the role and expect a refusal
+  block:
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: '{{ playbook_dir | dirname }}'
+      vars:
+        ansible_facts:
+          os_family: '{{ refusal.os_family | default("Debian") }}'
+        firewall_allowed_services: '{{ refusal.services | default([]) }}'
+        firewall_allowed_ports: '{{ refusal.ports | default([]) }}'
+
+    - name: Fail because the role accepted it
+      ansible.builtin.fail:
+        msg: The role accepted {{ refusal.input }}.
+  rescue:
+    - name: Check which task refused it
+      ansible.builtin.assert:
+        that: ansible_failed_task.name == refusal.refused_by
+
+- name: Look for ufw
+  ansible.builtin.stat:
+    path: /usr/sbin/ufw
+  register: ufw
+
+- name: Check that wrong input was refused before the installation
+  ansible.builtin.assert:
+    that: ufw.stat.exists == refusal.after_installation | default(false)
+
+- name: Read the firewall status
+  ansible.builtin.command: ufw status
+  register: status
+  changed_when: false
+  when: ufw.stat.exists
+
+- name: Check that the firewall is off
+  ansible.builtin.assert:
+    that: "'Status: inactive' in status.stdout_lines"
+  when: ufw.stat.exists
