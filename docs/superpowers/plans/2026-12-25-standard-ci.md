@@ -106,7 +106,7 @@ fresh container of that image. Without an image it prints `usage: tests/run.sh <
 - [ ] **Step 5:** Commit, one each: `Run the standard CI and publish from a version tag` and
   `Use the michaelrigart namespace in the example`
 - [ ] **Step 6:** Right before the pre-merge review, compare the three files with aliases again. If they
-  changed there, copy them and repeat Step 4.
+  changed there, copy them, repeat Step 4 and Task 2 Step 3, and commit them.
 
 ## Task 4: On GitHub
 
