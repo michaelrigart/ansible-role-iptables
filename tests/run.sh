@@ -7,4 +7,5 @@ if [ $# -ne 1 ]; then
   exit 1
 fi
 
+ansible-lint --strict --offline --config-file /dev/null
 docker run --rm --name "iptables-role-$$" --cap-add NET_ADMIN -v "$PWD:/role:ro" "$1" /role/tests/cases.sh

@@ -27,6 +27,9 @@ container on the host with the right to change its firewall, and `cases.sh` runs
 - `tests/expected.yml` and `tests/refused.yml` are task files. They move to `tests/tasks/`, because
   `tests/lint.sh` treats every YAML file directly in `tests/` as a playbook.
 - `meta/main.yml` already has `namespace: michaelrigart`.
+- The shared `.ansible-lint` sets the profile `production`, which leaves out five rules that run today:
+  `args`, `complexity`, `event-query`, `loop-var-prefix` and `run-once`. The shared file cannot differ
+  here, so `tests/run.sh` also runs today's lint command, which has no profile.
 
 ## Global constraints
 
@@ -74,8 +77,10 @@ parses, `ansible-lint` passes and neither prints a deprecation warning.
 **Interfaces:** produces `tests/run.sh <image>`, run on the host, exit 0 only when every check passes in a
 fresh container of that image. Without an image it prints `usage: tests/run.sh <image>` and fails.
 
-- [x] **Step 1:** Write `tests/run.sh`: `docker run --rm --cap-add NET_ADMIN`, the role mounted read-only at
-  `/role`, running `/role/tests/cases.sh`.
+- [x] **Step 1:** Write `tests/run.sh`: first `ansible-lint --strict --offline --config-file /dev/null`, then
+  `docker run --rm --cap-add NET_ADMIN`, the role mounted read-only at `/role`, running
+  `/role/tests/cases.sh`. With a wrong value for a module argument in `tasks/main.yml`, `tests/lint.sh`
+  passes and `run.sh` fails before it starts the container.
 - [x] **Step 2:** Write `tests/cases.sh`. It installs `ansible` in a virtual environment, constrained by
   `tests/requirements.txt`, and then, with `-i tests/inventory -c local`:
   - runs `tests/refusals.yml` first, while `ufw` is not installed yet;
@@ -122,7 +127,7 @@ fresh container of that image. Without an image it prints `usage: tests/run.sh <
 | Today | Where it runs now |
 |---|---|
 | Syntax check of `refusals.yml` and `test.yml` | `tests/lint.sh`, every playbook in `tests/` |
-| `ansible-lint --strict` | `tests/lint.sh`, with `strict` and the profile `production` in `.ansible-lint` |
+| `ansible-lint --strict`, without a profile | `tests/run.sh`; `tests/lint.sh` adds the profile `production` |
 | No deprecation warning in the syntax check | `tests/lint.sh`, and in `ansible-lint` too |
 | Containers of `ubuntu:24.04` and `debian:13` with `NET_ADMIN` | the same, started by `tests/run.sh` |
 | Refuse bad input: `tests/refusals.yml` | `tests/cases.sh` |
