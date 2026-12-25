@@ -76,7 +76,7 @@ fresh container of that image. Without an image it prints `usage: tests/run.sh <
 - [ ] **Step 1:** Write `tests/run.sh`: `docker run --rm --cap-add NET_ADMIN`, the role mounted read-only at
   `/role`, running `/role/tests/cases.sh`.
 - [ ] **Step 2:** Write `tests/cases.sh`. It installs `ansible` in a virtual environment, constrained by
-  `tests/requirements.txt`, and then, with `-c local`:
+  `tests/requirements.txt`, and then, with `-i tests/inventory -c local`:
   - runs `tests/refusals.yml` first, while `ufw` is not installed yet;
   - runs `tests/test.yml`;
   - runs `tests/test.yml` again and requires `changed=0 .*failed=0`;
@@ -105,13 +105,14 @@ fresh container of that image. Without an image it prints `usage: tests/run.sh <
 - [ ] **Step 4:** `tests/lint.sh` passes with the new workflow.
 - [ ] **Step 5:** Commit, one each: `Run the standard CI and publish from a version tag` and
   `Use the michaelrigart namespace in the example`
+- [ ] **Step 6:** Right before the pre-merge review, compare the three files with aliases again. If they
+  changed there, copy them and repeat Step 4.
 
 ## Task 4: On GitHub
 
 **Depends on:** Tasks 1 to 3, the final review and Codex's approval
 
-- [ ] **Step 1:** Compare the copied files with aliases again, right before the pre-merge review.
-- [ ] **Step 2:** Push the branch and open the PR on hold until aliases `v1.0.0` is published, with the table
+- [ ] **Step 1:** Push the branch and open the PR on hold until aliases `v1.0.0` is published, with the table
   below and a link to the spec. `lint`, both `role` jobs and `ci` are green; `publish` is skipped.
 
 ## Old and new
