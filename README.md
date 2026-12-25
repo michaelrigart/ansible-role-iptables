@@ -86,7 +86,7 @@ Example Playbook
 - hosts: servers
   become: true
   roles:
-    - role: MichaelRigart.iptables
+    - role: michaelrigart.iptables
       vars:
         firewall_allowed_services:
           - OpenSSH
