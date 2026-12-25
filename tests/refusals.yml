@@ -4,7 +4,7 @@
   become: true
   tasks:
     - name: Try each input
-      ansible.builtin.include_tasks: refused.yml
+      ansible.builtin.include_tasks: tasks/refused.yml
       loop:
         - input: an unsupported system
           os_family: RedHat

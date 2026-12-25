@@ -67,7 +67,7 @@
     - role: '{{ playbook_dir | dirname }}'
   post_tasks:
     - name: Check the result
-      ansible.builtin.include_tasks: expected.yml
+      ansible.builtin.include_tasks: tasks/expected.yml
 
 - name: Test the role without variables
   hosts: all
@@ -84,4 +84,4 @@
     - role: '{{ playbook_dir | dirname }}'
   post_tasks:
     - name: Check that the firewall is back on with the same rules
-      ansible.builtin.include_tasks: expected.yml
+      ansible.builtin.include_tasks: tasks/expected.yml
