@@ -15,7 +15,7 @@ container on the host with the right to change its firewall, and `cases.sh` runs
 **Spec:** [One standard CI and Galaxy release for the 26 roles][spec] in
 `michaelrigart/ansible-role-aliases`, signed at `609a894`; this is iptables in step 6
 
-**Status:** In progress
+**Status:** Implemented by the pull request from `feat/standard-ci`; Task 4 runs on that pull request
 
 [spec]: https://github.com/michaelrigart/ansible-role-aliases/blob/609a894b6ab9e0be755699931f11b58093425dab/docs/superpowers/specs/2026-12-25-standard-ci-design.md
 
@@ -35,8 +35,9 @@ container on the host with the right to change its firewall, and `cases.sh` runs
 - Pins, exactly: `ansible==14.7.0`, `ansible-core==2.21.7`, `ansible-lint==26.11.1`,
   `cryptography==50.0.2`. No other dependency.
 - `tasks` does not change. A fault in the role itself is parked with its cause, not fixed here.
-- The playbooks change the firewall of the host they run on: run them only through `tests/run.sh`, one
-  container at a time.
+- The playbooks change the firewall of the host they run on, so they run only through `tests/run.sh`.
+- By Michael's decision of 2026-12-25, the container tests run on GitHub and not on his machine. Local
+  checks need no container: lint, shell syntax, metadata, and `cases.sh` with stand-ins.
 - No comments beyond the version behind each pinned action. Nothing here pushes a tag.
 
 ## Review focus
@@ -56,13 +57,13 @@ container on the host with the right to change its firewall, and `cases.sh` runs
 **Interfaces:** produces `tests/lint.sh`, without arguments, exit 0 only when every playbook in `tests/`
 parses, `ansible-lint` passes and neither prints a deprecation warning.
 
-- [ ] **Step 1:** Copy `tests/lint.sh` and `.ansible-lint` and write `tests/requirements.txt`. With the task
+- [x] **Step 1:** Copy `tests/lint.sh` and `.ansible-lint` and write `tests/requirements.txt`. With the task
   files still in `tests/`, `tests/lint.sh` fails on them.
-- [ ] **Step 2:** Move both files with `git mv`, unchanged, and include them as `tasks/expected.yml` and
+- [x] **Step 2:** Move both files with `git mv`, unchanged, and include them as `tasks/expected.yml` and
   `tasks/refused.yml`.
-- [ ] **Step 3:** `tests/lint.sh` exits 0 with `Profile 'production' was required, and it passed`. Today's
+- [x] **Step 3:** `tests/lint.sh` exits 0 with `Profile 'production' was required, and it passed`. Today's
   command, `ansible-lint --strict` without a configuration file, passes too.
-- [ ] **Step 4:** Commit: `Lint every test playbook with the shared settings`
+- [x] **Step 4:** Commit: `Lint every test playbook with the shared settings`
 
 ## Task 2: One entry point for the tests
 
@@ -73,23 +74,20 @@ parses, `ansible-lint` passes and neither prints a deprecation warning.
 **Interfaces:** produces `tests/run.sh <image>`, run on the host, exit 0 only when every check passes in a
 fresh container of that image. Without an image it prints `usage: tests/run.sh <image>` and fails.
 
-- [ ] **Step 1:** Write `tests/run.sh`: `docker run --rm --cap-add NET_ADMIN`, the role mounted read-only at
+- [x] **Step 1:** Write `tests/run.sh`: `docker run --rm --cap-add NET_ADMIN`, the role mounted read-only at
   `/role`, running `/role/tests/cases.sh`.
-- [ ] **Step 2:** Write `tests/cases.sh`. It installs `ansible` in a virtual environment, constrained by
+- [x] **Step 2:** Write `tests/cases.sh`. It installs `ansible` in a virtual environment, constrained by
   `tests/requirements.txt`, and then, with `-i tests/inventory -c local`:
   - runs `tests/refusals.yml` first, while `ufw` is not installed yet;
   - runs `tests/test.yml`;
   - runs `tests/test.yml` again and requires `changed=0 .*failed=0`;
   - fails when any of the three printed `[DEPRECATION WARNING]`, and prints `PASS` at the end.
-- [ ] **Step 3:** Run it for `ubuntu:24.04` and `debian:13`: both end with `PASS`, exit 0.
-- [ ] **Step 4:** Break one thing at a time; `run.sh` exits non-zero with the matching `FAIL` line each time.
-  Restore after each:
-  - a wrong rule in `tests/tasks/expected.yml`;
-  - `changed_when: true` on a test task that runs both times, so that only the second-run check can fail;
-  - a refusal case with valid input;
-  - a test task that prints `[DEPRECATION WARNING]`.
-- [ ] **Step 5:** Run it without an argument: usage, non-zero.
-- [ ] **Step 6:** Commit: `Start the role's tests from the host`
+- [x] **Step 3:** Run `cases.sh` without a container: the installation lines removed, and a stand-in for
+  `ansible-playbook` that checks its arguments. It ends with `PASS`, and with the matching `FAIL` line and
+  exit 1 when any of the three runs fails, when the second `test.yml` run reports a change, and when any
+  of the three prints `[DEPRECATION WARNING]`.
+- [x] **Step 4:** Run `run.sh` without an argument: usage, non-zero.
+- [x] **Step 5:** Commit: `Start the role's tests from the host`
 
 ## Task 3: The workflow and the README
 
@@ -97,23 +95,27 @@ fresh container of that image. Without an image it prints `usage: tests/run.sh <
 
 **Files:** replace `.github/workflows/ci.yml`; modify `README.md`
 
-- [ ] **Step 1:** Copy `ci.yml`. The three copied files have the same git object id and mode as in aliases.
-- [ ] **Step 2:** Use `michaelrigart.iptables` in the README's example. `MichaelRigart.` appears nowhere in
+- [x] **Step 1:** Copy `ci.yml`. The three copied files have the same git object id and mode as in aliases.
+- [x] **Step 2:** Use `michaelrigart.iptables` in the README's example. `MichaelRigart.` appears nowhere in
   `README.md`, `meta` or `tests`.
-- [ ] **Step 3:** Galaxy's importer 0.4.45, in scratch, loads the role: name `iptables`, namespace
+- [x] **Step 3:** Galaxy's importer 0.4.45, in scratch, loads the role: name `iptables`, namespace
   `michaelrigart`, no error.
-- [ ] **Step 4:** `tests/lint.sh` passes with the new workflow.
-- [ ] **Step 5:** Commit, one each: `Run the standard CI and publish from a version tag` and
+- [x] **Step 4:** `tests/lint.sh` passes with the new workflow.
+- [x] **Step 5:** Commit, one each: `Run the standard CI and publish from a version tag` and
   `Use the michaelrigart namespace in the example`
-- [ ] **Step 6:** Right before the pre-merge review, compare the three files with aliases again. If they
-  changed there, copy them, repeat Step 4 and Task 2 Step 3, and commit them.
+- [x] **Step 6:** Right before the pre-merge review, compare the three files with aliases again. If they
+  changed there, copy them, repeat Step 4 and commit them.
 
 ## Task 4: On GitHub
 
 **Depends on:** Tasks 1 to 3, the final review and Codex's approval
 
 - [ ] **Step 1:** Push the branch and open the PR on hold until aliases `v1.0.0` is published, with the table
-  below and a link to the spec. `lint`, both `role` jobs and `ci` are green; `publish` is skipped.
+  below and a link to the spec. `lint`, both `role` jobs and `ci` are green; `publish` is skipped. This is
+  the test of the role on both systems.
+- [ ] **Step 2:** Push one commit with a wrong rule in `tests/tasks/expected.yml`. Both `role` jobs and `ci`
+  must turn red, with `FAIL: the role did not give the expected firewall`. Then put the branch back on the
+  reviewed head with `--force-with-lease`, and wait for green.
 
 ## Old and new
 
